@@ -96,11 +96,11 @@ func run() error {
 	var phoneSender otp.Sender = otp.NewConsoleSender()
 	botConfigured := cfg.TelegramBotToken != "" && cfg.TelegramBotUsername != ""
 	if botConfigured {
-		if otp.TelegramBotReachable(cfg.TelegramBotToken, 40*time.Second, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret) {
-			phoneSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
-			poller := telegrambot.NewPoller(cfg.TelegramBotToken, telegramLinkStore, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
+		if otp.TelegramBotReachable(cfg.TelegramBotToken, 40*time.Second) {
+			phoneSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore)
+			poller := telegrambot.NewPoller(cfg.TelegramBotToken, telegramLinkStore)
 			go poller.Run(ctx)
-			log.Printf("otp: verification bot enabled via relay (@%s)", cfg.TelegramBotUsername)
+			log.Printf("otp: verification bot enabled directly via Telegram Bot API (@%s)", cfg.TelegramBotUsername)
 		} else {
 			log.Printf("otp: verification bot is configured but relay/Bot API check failed; bot OTP is disabled")
 			if cfg.Env == "production" { phoneSender = otp.NewUnavailableSender() }
