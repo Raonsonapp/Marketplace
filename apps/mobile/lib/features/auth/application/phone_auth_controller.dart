@@ -64,11 +64,11 @@ class PhoneEntryController extends Notifier<PhoneEntryState> {
   }
 
   String? _normalizePhone(String value) {
-    var phone = value.replaceAll(RegExp(r'[\\s()\\-]'), '');
-    if (RegExp(r'^\\d{9}$').hasMatch(phone)) phone = '+992$phone';
-    if (RegExp(r'^992\\d{9}$').hasMatch(phone)) phone = '+$phone';
-    if (RegExp(r'^7\\d{10}$').hasMatch(phone)) phone = '+$phone';
-    if (RegExp(r'^\\+992\\d{9}$|^\\+7\\d{10}$').hasMatch(phone)) return phone;
+    var phone = value.replaceAll(RegExp(r'[\s()\-]'), '');
+    if (RegExp(r'^\d{9}$').hasMatch(phone)) phone = '+992$phone';
+    if (RegExp(r'^992\d{9}$').hasMatch(phone)) phone = '+$phone';
+    if (RegExp(r'^7\d{10}$').hasMatch(phone)) phone = '+$phone';
+    if (RegExp(r'^\+992\d{9}$|^\+7\d{10}$').hasMatch(phone)) return phone;
     return null;
   }
 
