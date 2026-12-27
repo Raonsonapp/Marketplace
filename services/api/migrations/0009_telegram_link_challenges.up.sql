@@ -9,6 +9,6 @@ CREATE TABLE telegram_link_challenges (
     created_at  timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX telegram_link_challenges_phone_active_idx
+CREATE UNIQUE INDEX telegram_link_challenges_phone_active_idx
     ON telegram_link_challenges (phone_hash, expires_at)
     WHERE consumed_at IS NULL;
