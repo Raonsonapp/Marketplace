@@ -25,15 +25,38 @@ type Poller struct {
 	store      LinkStore
 	httpClient *http.Client
 	baseURL    string
+	relayURL   string
+	relaySecret string
 }
 
-func NewPoller(token string, store LinkStore) *Poller {
-	return &Poller{
-		token: token,
-		store: store,
-		httpClient: &http.Client{Timeout: 35 * time.Second},
+func NewPoller(token string, store LinkStore, relay ...string) *Poller {
+	p := &Poller{
+		token: token, store: store,
+		httpClient: &http.Client{Timeout: 45 * time.Second},
 		baseURL: "https://api.telegram.org",
 	}
+	if len(relay) >= 2 { p.relayURL, p.relaySecret = relay[0], relay[1] }
+	return p
+}
+
+func (p *Poller) callBotAPI(ctx context.Context, method string, params any) ([]byte, error) {
+	var req *http.Request
+	var err error
+	if p.relayURL != "" && p.relaySecret != "" {
+		payload, marshalErr := json.Marshal(map[string]any{"kind":"bot_api","method":method,"params":params,"relay_secret":p.relaySecret})
+		if marshalErr != nil { return nil, marshalErr }
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, p.relayURL, strings.NewReader(string(payload)))
+	} else {
+		payload, marshalErr := json.Marshal(params)
+		if marshalErr != nil { return nil, marshalErr }
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, p.baseURL+"/bot"+p.token+"/"+method, strings.NewReader(string(payload)))
+	}
+	if err != nil { return nil, err }
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := p.httpClient.Do(req)
+	if err != nil { return nil, err }
+	defer resp.Body.Close()
+	return io.ReadAll(resp.Body)
 }
 
 type telegramContact struct {
@@ -90,27 +113,13 @@ func (p *Poller) Run(ctx context.Context) {
 }
 
 func (p *Poller) getUpdates(ctx context.Context, offset int64) ([]telegramUpdate, error) {
-	url := fmt.Sprintf("%s/bot%s/getUpdates?offset=%d&timeout=30", p.baseURL, p.token, offset)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := p.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
+	body, err := p.callBotAPI(ctx, "getUpdates", map[string]any{"offset": offset, "timeout": 30, "allowed_updates": []string{"message"}})
+	if err != nil { return nil, err }
 	var parsed getUpdatesResponse
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		return nil, fmt.Errorf("parse Telegram updates: %w", err)
 	}
-	if !parsed.OK {
-		return nil, fmt.Errorf("Telegram API returned ok=false: %s", string(body))
-	}
+	if !parsed.OK { return nil, fmt.Errorf("Telegram API returned ok=false: %s", string(body)) }
 	return parsed.Result, nil
 }
 
@@ -195,20 +204,6 @@ func (p *Poller) sendMessage(ctx context.Context, chatID int64, text string, rep
 	if replyMarkup != nil {
 		payload["reply_markup"] = replyMarkup
 	}
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		p.baseURL+"/bot"+p.token+"/sendMessage", strings.NewReader(string(body)))
-	if err != nil {
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := p.httpClient.Do(req)
-	if err != nil {
-		log.Printf("telegrambot: reply to %d failed: %v", chatID, err)
-		return
-	}
-	defer resp.Body.Close()
+	_, err := p.callBotAPI(ctx, "sendMessage", payload)
+	if err != nil { log.Printf("telegrambot: reply to %d failed: %v", chatID, err) }
 }
