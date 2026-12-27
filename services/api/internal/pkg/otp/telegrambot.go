@@ -27,18 +27,26 @@ type LinkChallengeIssuer interface {
 
 // TelegramBotReachable checks whether this deployment can reach Telegram's
 // Bot API before enabling a login method that depends on it.
-func TelegramBotReachable(token string, timeout time.Duration) bool {
+func TelegramBotReachable(token string, timeout time.Duration, relay ...string) bool {
 	client := &http.Client{Timeout: timeout}
+	if len(relay) >= 2 && relay[0] != "" && relay[1] != "" {
+		payload, _ := json.Marshal(map[string]any{"kind":"bot_api","method":"getMe","params":map[string]any{},"relay_secret":relay[1]})
+		req, err := http.NewRequest(http.MethodPost, relay[0], bytes.NewReader(payload))
+		if err != nil { return false }
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := client.Do(req)
+		if err != nil { return false }
+		defer resp.Body.Close()
+		var parsed telegramBotAPIResponse
+		return json.NewDecoder(resp.Body).Decode(&parsed) == nil && parsed.OK
+	}
 	req, err := http.NewRequest(http.MethodGet, "https://api.telegram.org/bot"+token+"/getMe", nil)
-	if err != nil {
-		return false
-	}
+	if err != nil { return false }
 	resp, err := client.Do(req)
-	if err != nil {
-		return false
-	}
+	if err != nil { return false }
 	defer resp.Body.Close()
-	return resp.StatusCode >= 200 && resp.StatusCode < 300
+	var parsed telegramBotAPIResponse
+	return json.NewDecoder(resp.Body).Decode(&parsed) == nil && parsed.OK
 }
 
 const telegramLinkChallengeTTL = 10 * time.Minute
@@ -53,14 +61,38 @@ type TelegramBotSender struct {
 	challenges  LinkChallengeIssuer
 	httpClient  *http.Client
 	baseURL     string
+	relayURL    string
+	relaySecret string
 }
 
-func NewTelegramBotSender(token, botUsername string, lookup ChatIDLookup, challenges LinkChallengeIssuer) *TelegramBotSender {
-	return &TelegramBotSender{
+func NewTelegramBotSender(token, botUsername string, lookup ChatIDLookup, challenges LinkChallengeIssuer, relay ...string) *TelegramBotSender {
+	s := &TelegramBotSender{
 		token: token, botUsername: botUsername, lookup: lookup, challenges: challenges,
-		httpClient: &http.Client{Timeout: 8 * time.Second},
+		httpClient: &http.Client{Timeout: 40 * time.Second},
 		baseURL: "https://api.telegram.org",
 	}
+	if len(relay) >= 2 { s.relayURL, s.relaySecret = relay[0], relay[1] }
+	return s
+}
+
+func (t *TelegramBotSender) callBotAPI(ctx context.Context, method string, params any) ([]byte, error) {
+	var req *http.Request
+	var err error
+	if t.relayURL != "" && t.relaySecret != "" {
+		payload, marshalErr := json.Marshal(map[string]any{"kind":"bot_api","method":method,"params":params,"relay_secret":t.relaySecret})
+		if marshalErr != nil { return nil, marshalErr }
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, t.relayURL, bytes.NewReader(payload))
+	} else {
+		payload, marshalErr := json.Marshal(params)
+		if marshalErr != nil { return nil, marshalErr }
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, t.baseURL+"/bot"+t.token+"/"+method, bytes.NewReader(payload))
+	}
+	if err != nil { return nil, err }
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := t.httpClient.Do(req)
+	if err != nil { return nil, err }
+	defer resp.Body.Close()
+	return io.ReadAll(resp.Body)
 }
 
 type telegramBotSendMessageRequest struct {
@@ -98,34 +130,15 @@ func (t *TelegramBotSender) Send(ctx context.Context, phone, code string) error 
 		return apperr.New(apperr.CodeTelegramNotLinked, map[string]any{"deep_link": deepLink})
 	}
 
-	body, err := json.Marshal(telegramBotSendMessageRequest{
+	respBody, err := t.callBotAPI(ctx, "sendMessage", telegramBotSendMessageRequest{
 		ChatID: chatID,
 		Text: fmt.Sprintf("YouShop: рамзи тасдиқи шумо %s аст. Онро ба ҳеҷ кас нагӯед.", code),
 	})
-	if err != nil {
-		return fmt.Errorf("otp: marshal Telegram bot request: %w", err)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		t.baseURL+"/bot"+t.token+"/sendMessage", bytes.NewReader(body))
-	if err != nil {
-		return fmt.Errorf("otp: build Telegram bot request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := t.httpClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("otp: Telegram bot request failed: %w", err)
-	}
-	defer resp.Body.Close()
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return fmt.Errorf("otp: read Telegram bot response: %w", err)
-	}
+	if err != nil { return fmt.Errorf("otp: Telegram bot request failed: %w", err) }
 	var parsed telegramBotAPIResponse
 	if err := json.Unmarshal(respBody, &parsed); err != nil {
 		return fmt.Errorf("otp: parse Telegram bot response: %w", err)
 	}
-	if !parsed.OK {
-		return fmt.Errorf("otp: Telegram bot send failed: %s", parsed.Description)
-	}
+	if !parsed.OK { return fmt.Errorf("otp: Telegram bot send failed: %s", parsed.Description) }
 	return nil
 }
