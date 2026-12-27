@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/icons/app_icons.dart';
 import '../../../core/router/route_paths.dart';
+import '../../../core/network/app_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/primary_button.dart';
@@ -49,7 +50,7 @@ class _PhoneEntryScreenState extends ConsumerState<PhoneEntryScreen> {
     ref.listen(phoneEntryControllerProvider, (previous, next) {
       if (next.otpSent) {
         ref.read(phoneEntryControllerProvider.notifier).resetOtpSentFlag();
-        context.push(RoutePaths.otp, extra: PhoneOtpRouteArgs(phone: _phoneController.text.replaceAll(RegExp(r'[\\s()\\-]'), '')));
+        context.push(RoutePaths.otp, extra: PhoneOtpRouteArgs(phone: next.rawPhone));
       }
     });
 
