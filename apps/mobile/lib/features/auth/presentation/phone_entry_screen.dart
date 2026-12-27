@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/icons/app_icons.dart';
+import '../../../core/models/app_user.dart';
 import '../../../core/router/route_paths.dart';
+import '../../../core/session/session_controller.dart';
 import '../../../core/network/app_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -22,6 +25,8 @@ class PhoneEntryScreen extends ConsumerStatefulWidget {
 
 class _PhoneEntryScreenState extends ConsumerState<PhoneEntryScreen> {
   final _phoneController = TextEditingController(text: '+992');
+  bool _isGoogleSigningIn = false;
+  String? _googleError;
 
   @override
   void dispose() {
@@ -34,6 +39,49 @@ class _PhoneEntryScreenState extends ConsumerState<PhoneEntryScreen> {
     if (language == 'ru') return ru;
     if (language == 'tg' || language == 'tj') return tj;
     return en;
+  }
+
+  Future<void> _signInWithGoogle() async {
+    if (_isGoogleSigningIn) return;
+    setState(() {
+      _isGoogleSigningIn = true;
+      _googleError = null;
+    });
+    try {
+      final serverClientId = const String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
+      final googleSignIn = GoogleSignIn(
+        scopes: const ['email', 'profile'],
+        serverClientId: serverClientId.isEmpty ? null : serverClientId,
+      );
+      final account = await googleSignIn.signIn();
+      if (account == null) return;
+      final googleAuth = await account.authentication;
+      final idToken = googleAuth.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw StateError('Google did not return an ID token. Check GOOGLE_SERVER_CLIENT_ID.');
+      }
+      final tokens = await ref.read(authRepositoryProvider).signInWithGoogle(idToken: idToken);
+      final user = tokens.user ??
+          AppUser(id: '', phone: '', email: account.email, fullName: account.displayName, avatarUrl: account.photoUrl);
+      await ref.read(sessionControllerProvider.notifier).completeLogin(
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        user: user,
+      );
+      if (mounted) context.go(RoutePaths.home);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _googleError = _text(
+            'Google sign-in failed. Check OAuth client ID and Android SHA-1.',
+            'Воридшавӣ бо Google ноком шуд. OAuth Client ID ва SHA-1-и Android-ро санҷед.',
+            'Не удалось войти через Google. Проверьте OAuth Client ID и SHA-1 Android.',
+          );
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isGoogleSigningIn = false);
+    }
   }
 
   Future<void> _openTelegram(String link) async {
@@ -84,7 +132,33 @@ class _PhoneEntryScreenState extends ConsumerState<PhoneEntryScreen> {
                   color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65),
                 ),
               ),
-              const SizedBox(height: AppSpacing.xl),
+              const SizedBox(height: AppSpacing.lg),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _isGoogleSigningIn ? null : _signInWithGoogle,
+                  icon: _isGoogleSigningIn
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.g_mobiledata, size: 28),
+                  label: Text(_text('Continue with Google', 'Бо Google идома додан', 'Продолжить с Google')),
+                ),
+              ),
+              if (_googleError != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(_googleError!, style: const TextStyle(color: AppColors.error)),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              Row(
+                children: [
+                  const Expanded(child: Divider()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                    child: Text(_text('or use phone', 'ё рақами телефон', 'или номер телефона')),
+                  ),
+                  const Expanded(child: Divider()),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.lg),
               Text(l10n.authPhoneLabel, style: Theme.of(context).textTheme.labelLarge),
               const SizedBox(height: AppSpacing.xs),
               TextField(
