@@ -227,7 +227,6 @@ Phase 9 (real signing key + Play submission).
       slice end-to-end; currently wired in code on both sides but never
       exercised together live in this sandbox (no Android/emulator
       environment here — see PROJECT_STATE known issues)
-- [~] Phase 6 — Admin web panel (`apps/admin`): initial staff console added for cargo queue and TJ/RU tariff management; uses email OTP, role verification (`admin`/`store_manager`), session-scoped tokens, and server-side RBAC. Remaining admin modules (orders, products, sellers, reviews, promotions, support, analytics) require dedicated API endpoints and are not yet implemented.
 - [ ] Phase 7 — Test suites (unit/widget/API) incl. the required edge cases
       (out-of-stock, price-changed cart, invalid/expired promo, double order
       submission, network timeout, unauthorized/expired token, duplicate
