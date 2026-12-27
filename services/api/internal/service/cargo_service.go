@@ -40,6 +40,15 @@ func (s *CargoService) Tariffs(ctx context.Context) ([]models.CargoTariff, error
 	return tariffs, nil
 }
 
+// AdminTariffs returns all destination tariffs, including inactive ones.
+func (s *CargoService) AdminTariffs(ctx context.Context) ([]models.CargoTariff, error) {
+	tariffs, err := s.cargo.ListAllTariffs(ctx, s.db)
+	if err != nil {
+		return nil, fmt.Errorf("service: list all cargo tariffs: %w", err)
+	}
+	return tariffs, nil
+}
+
 // List returns the caller's own parcels.
 func (s *CargoService) List(ctx context.Context, userID uuid.UUID, limit, offset int) ([]models.CargoShipment, error) {
 	shipments, err := s.cargo.ListByUser(ctx, s.db, userID, limit, offset)
