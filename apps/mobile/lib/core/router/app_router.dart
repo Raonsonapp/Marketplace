@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../features/auth/presentation/otp_verification_screen.dart';
-import '../../features/auth/presentation/email_entry_screen.dart';
+import '../../features/auth/presentation/phone_otp_verification_screen.dart';
+import '../../features/auth/presentation/phone_entry_screen.dart';
 import '../../features/barcode/presentation/barcode_scanner_screen.dart';
 import '../../features/cart/presentation/cart_screen.dart';
 import '../../features/catalog/presentation/catalog_screen.dart';
@@ -108,19 +108,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: RoutePaths.login,
-        builder: (context, state) => const EmailEntryScreen(),
+        builder: (context, state) => const PhoneEntryScreen(),
       ),
       GoRoute(
         path: RoutePaths.otp,
         builder: (context, state) {
           final extra = state.extra;
-          if (extra is OtpRouteArgs) {
-            return OtpVerificationScreen(email: extra.email);
+          if (extra is PhoneOtpRouteArgs) {
+            return PhoneOtpVerificationScreen(phone: extra.phone);
           }
-          // Fallback for a deep link / restored route with no `extra`
-          // (e.g. `?email=...` only).
-          final email = state.uri.queryParameters['email'] ?? '';
-          return OtpVerificationScreen(email: email);
+          // Fallback for a restored route with no extra arguments.
+          final phone = state.uri.queryParameters['phone'] ?? '';
+          return PhoneOtpVerificationScreen(phone: phone);
         },
       ),
       StatefulShellRoute.indexedStack(
