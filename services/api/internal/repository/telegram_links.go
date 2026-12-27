@@ -57,39 +57,60 @@ func (r *TelegramLinkRepository) CreateChallenge(ctx context.Context, q Querier,
 	return nil
 }
 
-// ConsumeChallenge atomically consumes a valid challenge and links its
-// phone to the Telegram chat that opened it. Expired, replayed, or forged
-// tokens cannot create or overwrite a phone link.
-func (r *TelegramLinkRepository) ConsumeChallenge(ctx context.Context, q Querier, token string, chatID int64, username string) error {
+// BeginChallenge binds a one-time challenge to the Telegram chat that
+// opened the bot. It does not link the phone yet: the user must explicitly
+// share their own Telegram contact and the number must match.
+func (r *TelegramLinkRepository) BeginChallenge(ctx context.Context, q Querier, token string, chatID int64) error {
 	sum := sha256.Sum256([]byte(token))
 	hash := hex.EncodeToString(sum[:])
 	var phone string
 	err := q.QueryRow(ctx, `
-		WITH challenge AS (
-			UPDATE telegram_link_challenges
-			SET consumed_at = now()
-			WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > now()
-			RETURNING phone
-		)
-		INSERT INTO telegram_links (phone, chat_id, telegram_username, linked_at)
-		SELECT phone, $2, $3, now() FROM challenge
-		ON CONFLICT (phone) DO UPDATE
-		SET chat_id = EXCLUDED.chat_id,
-		    telegram_username = EXCLUDED.telegram_username,
-		    linked_at = now()
-		RETURNING phone`, hash, chatID, username).Scan(&phone)
+		UPDATE telegram_link_challenges
+		SET chat_id = $2
+		WHERE token_hash = $1 AND consumed_at IS NULL
+		  AND expires_at > now() AND chat_id IS NULL
+		RETURNING phone`, hash, chatID).Scan(&phone)
 	if isNoRows(err) {
 		return ErrNotFound
 	}
 	if err != nil {
-		return fmt.Errorf("repository: consume Telegram link challenge: %w", err)
+		return fmt.Errorf("repository: begin Telegram link challenge: %w", err)
+	}
+	return nil
+}
+
+// ConfirmContact consumes a challenge only when the Telegram user explicitly
+// shared their own contact and its E.164 phone matches the number entered in
+// the app. This prevents a user from claiming someone else's phone number.
+func (r *TelegramLinkRepository) ConfirmContact(ctx context.Context, q Querier, chatID int64, phone, username string) error {
+	var linkedPhone string
+	err := q.QueryRow(ctx, `
+		WITH challenge AS (
+			UPDATE telegram_link_challenges
+			SET consumed_at = now()
+			WHERE chat_id = $1 AND phone = $2 AND consumed_at IS NULL
+			  AND expires_at > now()
+			RETURNING phone
+		)
+		INSERT INTO telegram_links (phone, chat_id, telegram_username, linked_at)
+		SELECT phone, $1, $3, now() FROM challenge
+		ON CONFLICT (phone) DO UPDATE
+		SET chat_id = EXCLUDED.chat_id,
+		    telegram_username = EXCLUDED.telegram_username,
+		    linked_at = now()
+		RETURNING phone`, chatID, phone, username).Scan(&linkedPhone)
+	if isNoRows(err) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("repository: confirm Telegram contact: %w", err)
 	}
 	return nil
 }
 
 // TelegramLinkLookupAdapter binds a TelegramLinkRepository to a fixed
-// Querier for OTP chat lookup, challenge creation, and one-time challenge
-// consumption by the Telegram update poller.
+// Querier for OTP chat lookup, challenge creation, challenge binding, and
+// contact-confirmed phone linking by the Telegram update poller.
 type TelegramLinkLookupAdapter struct {
 	Repo *TelegramLinkRepository
 	DB   Querier
@@ -108,6 +129,10 @@ func (a *TelegramLinkLookupAdapter) CreateLinkChallenge(ctx context.Context, pho
 	return a.Repo.CreateChallenge(ctx, a.DB, phone, token, expiresAt)
 }
 
-func (a *TelegramLinkLookupAdapter) ConsumeLinkChallenge(ctx context.Context, token string, chatID int64, username string) error {
-	return a.Repo.ConsumeChallenge(ctx, a.DB, token, chatID, username)
+func (a *TelegramLinkLookupAdapter) BeginLinkChallenge(ctx context.Context, token string, chatID int64) error {
+	return a.Repo.BeginChallenge(ctx, a.DB, token, chatID)
+}
+
+func (a *TelegramLinkLookupAdapter) ConfirmPhoneContact(ctx context.Context, chatID int64, phone, username string) error {
+	return a.Repo.ConfirmContact(ctx, a.DB, chatID, phone, username)
 }
