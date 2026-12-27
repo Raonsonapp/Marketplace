@@ -32,10 +32,11 @@ func (r *TelegramLinkRepository) ChatIDForPhone(ctx context.Context, q Querier, 
 // CreateChallenge stores a short-lived, one-time challenge. Only its hash
 // is persisted; the opaque token itself travels in the Telegram deep link.
 func (r *TelegramLinkRepository) CreateChallenge(ctx context.Context, q Querier, phone, token string, expiresAt time.Time) error {
-	sum := sha256.Sum256([]byte(token))
+	tokenSum := sha256.Sum256([]byte(token))
+	phoneSum := sha256.Sum256([]byte(phone))
 	_, err := q.Exec(ctx, `
-		INSERT INTO telegram_link_challenges (token_hash, phone, expires_at)
-		VALUES ($1, $2, $3)`, hex.EncodeToString(sum[:]), phone, expiresAt)
+		INSERT INTO telegram_link_challenges (token_hash, phone_hash, expires_at)
+		VALUES ($1, $2, $3)`, hex.EncodeToString(tokenSum[:]), hex.EncodeToString(phoneSum[:]), expiresAt)
 	if err != nil {
 		return fmt.Errorf("repository: create Telegram link challenge: %w", err)
 	}
@@ -48,13 +49,13 @@ func (r *TelegramLinkRepository) CreateChallenge(ctx context.Context, q Querier,
 func (r *TelegramLinkRepository) BeginChallenge(ctx context.Context, q Querier, token string, chatID int64) error {
 	sum := sha256.Sum256([]byte(token))
 	hash := hex.EncodeToString(sum[:])
-	var phone string
+	var phoneHash string
 	err := q.QueryRow(ctx, `
 		UPDATE telegram_link_challenges
 		SET chat_id = $2
 		WHERE token_hash = $1 AND consumed_at IS NULL
 		  AND expires_at > now() AND (chat_id IS NULL OR chat_id = $2)
-		RETURNING phone`, hash, chatID).Scan(&phone)
+		RETURNING phone_hash`, hash, chatID).Scan(&phoneHash)
 	if isNoRows(err) {
 		return ErrNotFound
 	}
@@ -68,22 +69,24 @@ func (r *TelegramLinkRepository) BeginChallenge(ctx context.Context, q Querier, 
 // shared their own contact and its E.164 phone matches the number entered in
 // the app. This prevents a user from claiming someone else's phone number.
 func (r *TelegramLinkRepository) ConfirmContact(ctx context.Context, q Querier, chatID int64, phone, username string) error {
+	phoneSum := sha256.Sum256([]byte(phone))
+	phoneHash := hex.EncodeToString(phoneSum[:])
 	var linkedPhone string
 	err := q.QueryRow(ctx, `
 		WITH challenge AS (
 			UPDATE telegram_link_challenges
 			SET consumed_at = now()
-			WHERE chat_id = $1 AND phone = $2 AND consumed_at IS NULL
+			WHERE chat_id = $1 AND phone_hash = $2 AND consumed_at IS NULL
 			  AND expires_at > now()
-			RETURNING phone
+			RETURNING phone_hash
 		)
 		INSERT INTO telegram_links (phone, chat_id, telegram_username, linked_at)
-		SELECT phone, $1, $3, now() FROM challenge
+		SELECT $3, $1, $4, now() FROM challenge
 		ON CONFLICT (phone) DO UPDATE
 		SET chat_id = EXCLUDED.chat_id,
 		    telegram_username = EXCLUDED.telegram_username,
 		    linked_at = now()
-		RETURNING phone`, chatID, phone, username).Scan(&linkedPhone)
+		RETURNING phone`, chatID, phoneHash, phone, username).Scan(&linkedPhone)
 	if isNoRows(err) {
 		return ErrNotFound
 	}
