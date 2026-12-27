@@ -154,14 +154,18 @@ func (p *Poller) handleUpdate(ctx context.Context, update telegramUpdate) {
 	}
 
 	text := strings.TrimSpace(message.Text)
-	if text == "/start" || text == "/start@VERIFICATIONYOUSHOPBOT" {
+	parts := strings.Fields(text)
+	if len(parts) == 0 {
+		return
+	}
+	command := strings.SplitN(parts[0], "@", 2)[0]
+	if command != "/start" {
+		return
+	}
+	if len(parts) == 1 {
 		p.reply(ctx, message.Chat.ID, "Барои тасдиқи рақам, пайванди YouShop-ро кушоед. Агар аллакай кушодаед, тугмаи мубодилаи рақами худро пахш кунед.")
 		return
 	}
-	if !strings.HasPrefix(text, "/start ") && !strings.HasPrefix(text, "/start@VERIFICATIONYOUSHOPBOT ") {
-		return
-	}
-	parts := strings.Fields(text)
 	if len(parts) != 2 || len(parts[1]) < 32 || len(parts[1]) > 64 {
 		p.reply(ctx, message.Chat.ID, "Пайванди тасдиқ нодуруст аст. Аз барномаи YouShop пайванди нав гиред.")
 		return
