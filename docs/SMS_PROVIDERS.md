@@ -50,10 +50,13 @@ Setup:
 3. Redeploy. At startup, the API checks Telegram's `getMe` endpoint and
    starts a long-polling `getUpdates` worker. No public webhook is needed.
    The log should say `otp: Telegram verification bot enabled`.
-4. If the host cannot reach `api.telegram.org`, the bot path is not enabled;
-   a configured email relay is used as a fallback. Otherwise the server
-   stays in development console-OTP mode. Do not use console delivery for
-   real users.
+4. If the host cannot reach `api.telegram.org`, the bot path is not enabled.
+   If `TELEGRAM_GATEWAY_TOKEN` is configured, the backend uses Telegram
+   Gateway for phone OTP. In production, if neither phone provider is
+   reachable/configured, phone OTP returns `OTP_DELIVERY_UNAVAILABLE`;
+   codes are never written to logs. The Apps Script email relay is only for
+   legacy email OTP and is not used to deliver a phone code. Console delivery
+   is available only outside production.
 
 Keep the bot token in Hugging Face Space / Render Secrets, never in source
 code, Flutter assets, or GitHub commits. Only one running backend instance
