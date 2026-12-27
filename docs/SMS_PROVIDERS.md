@@ -11,57 +11,45 @@ the server log instead of sent anywhere. This is what runs when none of the
 options below is configured. Good for local development and CI; not for
 real users.
 
-## 2. Telegram verification bot — YouShop phone registration
+## 2. Telegram verification bot — primary YouShop phone registration
 
-A regular BotFather bot can message a person only after they have opened
-the bot. YouShop uses a phone-ownership check before storing that chat link.
+Phone registration is performed through `@VERIFICATIONYOUSHOPBOT`. It is
+not Telegram Gateway OTP delivery.
 
-The flow is:
+1. The app sends `POST /auth/send-phone-otp` with the phone in E.164 format.
+2. If the phone is not linked, the API returns `TELEGRAM_NOT_LINKED` and
+   a short-lived deep link containing a random one-time token.
+3. The user opens the bot and presses **Start**.
+4. The bot asks the user to share their own Telegram contact. The backend
+   verifies that Telegram's `contact.user_id` matches the sender and that
+   the shared number matches the number entered in YouShop.
+5. The user returns to YouShop and requests the code again. The bot sends
+   the OTP to the verified chat.
+6. The user enters the OTP in YouShop; the backend verifies it and creates
+   or logs into the account.
 
-1. The app sends `POST /auth/send-phone-otp` with the phone in E.164 format
-   (for example `+992901234567`).
-2. If the number is not linked yet, the API returns
-   `TELEGRAM_NOT_LINKED` with a short-lived `details.deep_link`. The link
-   contains a random, one-time opaque token — never the phone number.
-3. The app opens the link. The user presses **Start** in Telegram.
-4. The bot asks the user to press **Share my phone number**. The backend
-   accepts the contact only when Telegram's `contact.user_id` matches the
-   sender's Telegram user ID and the shared phone exactly matches the number
-   entered in YouShop.
-5. The challenge expires after 10 minutes and can be consumed once. Only
-   then is the phone-to-chat mapping saved. The user returns to YouShop and
-   retries **Get code**; the backend sends the 6-digit OTP to that chat.
-6. On `POST /auth/verify-phone-otp`, the backend checks the code, creates
-   the customer account if needed, and issues the normal access/refresh
-   session tokens.
+The challenge expires after 10 minutes and is single-use. A phone number
+is never placed in the deep-link payload.
 
-This contact-sharing check is important: simply typing another person's
-phone number or opening a forwarded deep link must not let someone claim
-that number.
+### Hosting through Hugging Face
 
-Setup:
+Hugging Face cannot reliably reach Telegram Bot API directly in this
+deployment. The existing Google Apps Script relay proxies the bot's
+`getMe`, `getUpdates`, and `sendMessage` calls. Configure:
 
-1. Create the bot with [@BotFather](https://t.me/BotFather), then copy its
-   **HTTP API token**. Do not publish or share the token.
-2. Set these backend environment secrets:
-   - `TELEGRAM_BOT_TOKEN` — the token from BotFather.
-   - `TELEGRAM_BOT_USERNAME` — `VERIFICATIONYOUSHOPBOT` (without the
-     leading `@`).
-3. Redeploy. At startup, the API checks Telegram's `getMe` endpoint and
-   starts a long-polling `getUpdates` worker. No public webhook is needed.
-   The log should say `otp: Telegram verification bot enabled`.
-4. If the host cannot reach `api.telegram.org`, the bot path is not enabled.
-   If `TELEGRAM_GATEWAY_TOKEN` is configured, the backend uses Telegram
-   Gateway for phone OTP. In production, if neither phone provider is
-   reachable/configured, phone OTP returns `OTP_DELIVERY_UNAVAILABLE`;
-   codes are never written to logs. The Apps Script email relay is only for
-   legacy email OTP and is not used to deliver a phone code. Console delivery
-   is available only outside production.
+- `TELEGRAM_BOT_TOKEN` — BotFather token in Hugging Face Secrets.
+- `TELEGRAM_BOT_USERNAME` — `VERIFICATIONYOUSHOPBOT`, without @.
+- `TELEGRAM_GATEWAY_PROXY_URL` — existing Apps Script Web App URL.
+- `TELEGRAM_GATEWAY_PROXY_SECRET` — same secret as Apps Script
+  `RELAY_SECRET`.
+- Apps Script **Script Properties** must also contain
+  `TELEGRAM_BOT_TOKEN` with the same bot token.
+- `ENV=production`.
 
-Keep the bot token in Hugging Face Space / Render Secrets, never in source
-code, Flutter assets, or GitHub commits. Only one running backend instance
-should poll this bot token at a time; remove any previously configured
-Telegram webhook before using long polling.
+The relay setup is documented in `docs/TELEGRAM_RELAY_SETUP.md`. If bot
+credentials are configured, the backend uses the bot path only. It does not
+silently fall back to Telegram Gateway. If the relay is unavailable in
+production, phone OTP fails closed without logging the code.
 
 ## 3. Telegram Gateway — no linking step, needs a separate signup
 
@@ -109,11 +97,8 @@ app can offer either as a sign-in option.
 
 ## Recommendation
 
-For a Tajikistan-focused launch with no billing account requirement: if you
-already have a Telegram bot, set `TELEGRAM_BOT_TOKEN`/`TELEGRAM_BOT_USERNAME`
-— it's the fastest path from what most people already have. If a one-time
-"open the bot and press Start" step per user isn't acceptable, apply for
-Telegram Gateway instead and set `TELEGRAM_GATEWAY_TOKEN`. Leave
-`FIREBASE_WEB_API_KEY` unset either way unless you specifically want
-client-driven Firebase verification. All three are already wired end-to-end
-and require only environment variables to switch on.
+For the YouShop phone-registration flow, use `@VERIFICATIONYOUSHOPBOT`
+through the Google Apps Script relay. Telegram Gateway is a separate legacy
+delivery option and is not used when the verification bot credentials are
+configured. Firebase Phone Auth remains an optional alternative only if the
+project intentionally enables that separate flow.
