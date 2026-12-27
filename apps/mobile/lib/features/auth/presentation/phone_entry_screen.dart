@@ -93,7 +93,7 @@ class _PhoneEntryScreenState extends ConsumerState<PhoneEntryScreen> {
                 autofillHints: const [AutofillHints.telephoneNumber],
                 autocorrect: false,
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9+()\\s-]')),
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9+()\s-]')),
                   LengthLimitingTextInputFormatter(18),
                 ],
                 onChanged: ref.read(phoneEntryControllerProvider.notifier).updateInput,
