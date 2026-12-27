@@ -43,6 +43,15 @@ func (l *Limiter) Allow(ctx context.Context, key string, limit int, window time.
 	return true, 0, nil
 }
 
+// ClearCooldown releases a cooldown reservation when delivery fails, so a
+// user can retry immediately after completing a Telegram /start link flow.
+func (l *Limiter) ClearCooldown(ctx context.Context, key string) error {
+	if err := l.rdb.Del(ctx, key).Err(); err != nil {
+		return fmt.Errorf("ratelimit: clear cooldown: %w", err)
+	}
+	return nil
+}
+
 // Cooldown enforces a simple "at most once per `window`" gate using SET NX,
 // used for the 60s OTP resend cooldown (`otp:cooldown:<phone>`).
 func (l *Limiter) Cooldown(ctx context.Context, key string, window time.Duration) (allowed bool, retryAfter time.Duration, err error) {
