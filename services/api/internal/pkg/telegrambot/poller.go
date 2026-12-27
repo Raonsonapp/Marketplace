@@ -84,6 +84,26 @@ type getUpdatesResponse struct {
 	Result []telegramUpdate `json:"result"`
 }
 
+// ClearWebhook switches the dedicated verification bot to long polling.
+	// Telegram rejects getUpdates with 409 Conflict while a webhook is active.
+func (p *Poller) ClearWebhook(ctx context.Context) error {
+	body, err := p.callBotAPI(ctx, "deleteWebhook", map[string]any{"drop_pending_updates": false})
+	if err != nil {
+		return fmt.Errorf("deleteWebhook request failed: %w", err)
+	}
+	var parsed struct {
+		OK          bool   `json:"ok"`
+		Description string `json:"description"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return fmt.Errorf("parse deleteWebhook response: %w", err)
+	}
+	if !parsed.OK {
+		return fmt.Errorf("Telegram deleteWebhook failed: %s", parsed.Description)
+	}
+	return nil
+}
+
 func (p *Poller) Run(ctx context.Context) {
 	var offset int64
 	for {
