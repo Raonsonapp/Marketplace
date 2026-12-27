@@ -174,7 +174,7 @@ class _PhoneEntryScreenState extends ConsumerState<PhoneEntryScreen> {
                 onChanged: ref.read(phoneEntryControllerProvider.notifier).updateInput,
                 onSubmitted: (_) => ref.read(phoneEntryControllerProvider.notifier).submit(),
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(LucideIcons.phone),
+                  prefixIcon: const Icon(Icons.phone),
                   hintText: l10n.authPhoneHint,
                   errorText: state.showFormatError ? l10n.authPhoneInvalid : null,
                 ),
