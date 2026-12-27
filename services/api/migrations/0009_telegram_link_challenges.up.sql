@@ -2,7 +2,7 @@
 -- stored only as SHA-256; a /start payload can never expose or choose a phone.
 CREATE TABLE telegram_link_challenges (
     token_hash  char(64) PRIMARY KEY,
-    phone       varchar(20) NOT NULL,
+    phone_hash  char(64) NOT NULL,
     chat_id     bigint,
     expires_at  timestamptz NOT NULL,
     consumed_at timestamptz,
@@ -10,5 +10,5 @@ CREATE TABLE telegram_link_challenges (
 );
 
 CREATE INDEX telegram_link_challenges_phone_active_idx
-    ON telegram_link_challenges (phone, expires_at)
+    ON telegram_link_challenges (phone_hash, expires_at)
     WHERE consumed_at IS NULL;
