@@ -47,10 +47,17 @@ class RoutePaths {
   static String supportChatPath(String conversationId) => '/support/$conversationId';
 }
 
-/// Passed via `GoRouter`'s `extra` to the OTP screen — the email address
-/// the code was mailed to, which is also the account identifier.
+/// Legacy email OTP route arguments retained for compatibility.
 class OtpRouteArgs {
   const OtpRouteArgs({required this.email});
 
   final String email;
+}
+
+
+/// Passed via GoRouter to the phone OTP screen.
+class PhoneOtpRouteArgs {
+  const PhoneOtpRouteArgs({required this.phone});
+
+  final String phone;
 }
