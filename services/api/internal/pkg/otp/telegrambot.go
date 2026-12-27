@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"tajikshop/api/internal/pkg/apperr"
@@ -27,26 +28,43 @@ type LinkChallengeIssuer interface {
 
 // TelegramBotReachable checks whether this deployment can reach Telegram's
 // Bot API before enabling a login method that depends on it.
-func TelegramBotReachable(token string, timeout time.Duration, relay ...string) bool {
-	client := &http.Client{Timeout: timeout}
-	if len(relay) >= 2 && relay[0] != "" && relay[1] != "" {
-		payload, _ := json.Marshal(map[string]any{"kind":"bot_api","method":"getMe","params":map[string]any{},"relay_secret":relay[1]})
-		req, err := http.NewRequest(http.MethodPost, relay[0], bytes.NewReader(payload))
-		if err != nil { return false }
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := client.Do(req)
-		if err != nil { return false }
-		defer resp.Body.Close()
-		var parsed telegramBotAPIResponse
-		return json.NewDecoder(resp.Body).Decode(&parsed) == nil && parsed.OK
+// CheckTelegramBot returns a safe diagnostic for Bot API connectivity.
+// It never includes the bot token in returned errors.
+func CheckTelegramBot(token string, timeout time.Duration) error {
+	if strings.TrimSpace(token) == "" {
+		return fmt.Errorf("TELEGRAM_BOT_TOKEN is empty")
 	}
-	req, err := http.NewRequest(http.MethodGet, "https://api.telegram.org/bot"+token+"/getMe", nil)
-	if err != nil { return false }
+	client := &http.Client{Timeout: timeout}
+	endpoint := "https://api.telegram.org/bot" + strings.TrimSpace(token) + "/getMe"
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil {
+		return fmt.Errorf("create Telegram request: %w", err)
+	}
 	resp, err := client.Do(req)
-	if err != nil { return false }
+	if err != nil {
+		return fmt.Errorf("network request to api.telegram.org failed: %w", err)
+	}
 	defer resp.Body.Close()
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	if readErr != nil {
+		return fmt.Errorf("read Telegram response: %w", readErr)
+	}
 	var parsed telegramBotAPIResponse
-	return json.NewDecoder(resp.Body).Decode(&parsed) == nil && parsed.OK
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return fmt.Errorf("Telegram returned HTTP %d with an unreadable response", resp.StatusCode)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("Telegram returned HTTP %d: %s", resp.StatusCode, parsed.Description)
+	}
+	if !parsed.OK {
+		return fmt.Errorf("Telegram rejected the bot token or request: %s", parsed.Description)
+	}
+	return nil
+}
+
+// TelegramBotReachable is retained for existing callers and tests.
+func TelegramBotReachable(token string, timeout time.Duration, relay ...string) bool {
+	return CheckTelegramBot(token, timeout) == nil
 }
 
 const telegramLinkChallengeTTL = 10 * time.Minute
