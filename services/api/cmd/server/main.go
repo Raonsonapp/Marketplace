@@ -89,28 +89,30 @@ func run() error {
 	tokenMgr := auth.NewTokenManager(cfg.JWTSecret, cfg.AccessTTL)
 	limiter := auth.NewLimiter(rdb)
 
-	// Phone and email OTP delivery are routed independently. Phone codes
-	// go through the verification bot (or Telegram Gateway); email remains
-	// an optional fallback channel for legacy email accounts.
+	// Phone and email delivery are independent. When bot credentials exist,
+	// phone registration is bot-only: Telegram Bot API traffic is routed via
+	// the Google Apps Script relay because Hugging Face cannot reach Telegram
+	// directly. Do not silently fall back to Telegram Gateway; users must
+	// complete the bot's /start + own-contact verification flow.
 	var phoneSender otp.Sender = otp.NewConsoleSender()
-	if cfg.TelegramBotToken != "" && cfg.TelegramBotUsername != "" {
-		if otp.TelegramBotReachable(cfg.TelegramBotToken, 5*time.Second) {
-			phoneSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore)
-			poller := telegrambot.NewPoller(cfg.TelegramBotToken, telegramLinkStore)
+	botConfigured := cfg.TelegramBotToken != "" && cfg.TelegramBotUsername != ""
+	if botConfigured {
+		if otp.TelegramBotReachable(cfg.TelegramBotToken, 40*time.Second, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret) {
+			phoneSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
+			poller := telegrambot.NewPoller(cfg.TelegramBotToken, telegramLinkStore, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
 			go poller.Run(ctx)
-			log.Printf("otp: Telegram verification bot enabled (@%s)", cfg.TelegramBotUsername)
+			log.Printf("otp: verification bot enabled via relay (@%s)", cfg.TelegramBotUsername)
 		} else {
-			log.Printf("otp: Telegram Bot API is unreachable from this host")
+			log.Printf("otp: verification bot is configured but relay/Bot API check failed; bot OTP is disabled")
+			if cfg.Env == "production" { phoneSender = otp.NewUnavailableSender() }
 		}
-	}
-	if _, usingConsole := phoneSender.(*otp.ConsoleSender); usingConsole {
-		if cfg.TelegramGatewayToken != "" {
-			phoneSender = otp.NewTelegramGatewaySender(cfg.TelegramGatewayToken, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
-			log.Printf("otp: Telegram Gateway phone delivery enabled")
-		} else if cfg.Env == "production" {
-			phoneSender = otp.NewUnavailableSender()
-			log.Printf("otp: no reachable phone delivery provider; phone OTP will return OTP_DELIVERY_UNAVAILABLE")
-		}
+	} else if cfg.TelegramGatewayToken != "" {
+		// Legacy Gateway is used only when no verification bot is configured.
+		phoneSender = otp.NewTelegramGatewaySender(cfg.TelegramGatewayToken, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
+		log.Printf("otp: Telegram Gateway phone delivery enabled (legacy mode; no bot credentials configured)")
+	} else if cfg.Env == "production" {
+		phoneSender = otp.NewUnavailableSender()
+		log.Printf("otp: no phone delivery provider configured; phone OTP will return OTP_DELIVERY_UNAVAILABLE")
 	}
 
 	var emailSender otp.Sender = otp.NewConsoleSender()
