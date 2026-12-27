@@ -2,7 +2,10 @@ package repository
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"time"
 )
 
 // TelegramLinkRepository provides access to telegram_links: the mapping a
@@ -41,11 +44,52 @@ func (r *TelegramLinkRepository) Upsert(ctx context.Context, q Querier, phone st
 	return nil
 }
 
+// CreateChallenge stores a short-lived, one-time challenge. Only its hash
+// is persisted; the opaque token itself travels in the Telegram deep link.
+func (r *TelegramLinkRepository) CreateChallenge(ctx context.Context, q Querier, phone, token string, expiresAt time.Time) error {
+	sum := sha256.Sum256([]byte(token))
+	_, err := q.Exec(ctx, `
+		INSERT INTO telegram_link_challenges (token_hash, phone, expires_at)
+		VALUES ($1, $2, $3)`, hex.EncodeToString(sum[:]), phone, expiresAt)
+	if err != nil {
+		return fmt.Errorf("repository: create Telegram link challenge: %w", err)
+	}
+	return nil
+}
+
+// ConsumeChallenge atomically consumes a valid challenge and links its
+// phone to the Telegram chat that opened it. Expired, replayed, or forged
+// tokens cannot create or overwrite a phone link.
+func (r *TelegramLinkRepository) ConsumeChallenge(ctx context.Context, q Querier, token string, chatID int64, username string) error {
+	sum := sha256.Sum256([]byte(token))
+	hash := hex.EncodeToString(sum[:])
+	var phone string
+	err := q.QueryRow(ctx, `
+		WITH challenge AS (
+			UPDATE telegram_link_challenges
+			SET consumed_at = now()
+			WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > now()
+			RETURNING phone
+		)
+		INSERT INTO telegram_links (phone, chat_id, telegram_username, linked_at)
+		SELECT phone, $2, $3, now() FROM challenge
+		ON CONFLICT (phone) DO UPDATE
+		SET chat_id = EXCLUDED.chat_id,
+		    telegram_username = EXCLUDED.telegram_username,
+		    linked_at = now()
+		RETURNING phone`, hash, chatID, username).Scan(&phone)
+	if isNoRows(err) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("repository: consume Telegram link challenge: %w", err)
+	}
+	return nil
+}
+
 // TelegramLinkLookupAdapter binds a TelegramLinkRepository to a fixed
-// Querier so it satisfies both internal/pkg/otp.ChatIDLookup (ChatIDForPhone)
-// and internal/pkg/telegrambot.LinkStore (Upsert) — the read and write
-// sides of the same phone<->chat_id table, used by the OTP sender and the
-// bot's update poller respectively.
+// Querier for OTP chat lookup, challenge creation, and one-time challenge
+// consumption by the Telegram update poller.
 type TelegramLinkLookupAdapter struct {
 	Repo *TelegramLinkRepository
 	DB   Querier
@@ -60,6 +104,10 @@ func (a *TelegramLinkLookupAdapter) ChatIDForPhone(ctx context.Context, phone st
 	return a.Repo.ChatIDForPhone(ctx, a.DB, phone)
 }
 
-func (a *TelegramLinkLookupAdapter) Upsert(ctx context.Context, phone string, chatID int64, username string) error {
-	return a.Repo.Upsert(ctx, a.DB, phone, chatID, username)
+func (a *TelegramLinkLookupAdapter) CreateLinkChallenge(ctx context.Context, phone, token string, expiresAt time.Time) error {
+	return a.Repo.CreateChallenge(ctx, a.DB, phone, token, expiresAt)
+}
+
+func (a *TelegramLinkLookupAdapter) ConsumeLinkChallenge(ctx context.Context, token string, chatID int64, username string) error {
+	return a.Repo.ConsumeChallenge(ctx, a.DB, token, chatID, username)
 }
