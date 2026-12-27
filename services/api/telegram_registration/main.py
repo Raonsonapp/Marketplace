@@ -1,7 +1,11 @@
-import hashlib, hmac, os, re
-from contextlib import asynccontextmanager
+import asyncio
+import hashlib, hmac, logging, os, re
+from contextlib import asynccontextmanager, suppress
 import asyncpg, httpx
 from fastapi import FastAPI, Header, HTTPException, Request
+
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+logger = logging.getLogger("youshop.telegram_registration")
 
 BOT_TOKEN=os.environ["TELEGRAM_BOT_TOKEN"]
 WEBHOOK_SECRET=os.environ["TELEGRAM_WEBHOOK_SECRET"]
@@ -32,12 +36,41 @@ async def send(chat_id, message, markup=None):
     if markup is not None: payload["reply_markup"]=markup
     await telegram("sendMessage",payload)
 
+async def keep_webhook_registered(app):
+    """Register Telegram webhook without making API startup depend on Telegram reachability."""
+    delay = 5
+    while True:
+        try:
+            result = await telegram(
+                "setWebhook",
+                {
+                    "url": PUBLIC_URL,
+                    "secret_token": WEBHOOK_SECRET,
+                    "allowed_updates": ["message"],
+                    "drop_pending_updates": False,
+                },
+            )
+            logger.info("Telegram webhook registered: %s", result)
+            return
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Telegram setWebhook failed; retrying in %s seconds", delay)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 300)
+
+
 @asynccontextmanager
 async def lifespan(app):
-    app.state.db=await asyncpg.create_pool(DATABASE_URL,min_size=1,max_size=5)
-    await telegram("setWebhook",{"url":PUBLIC_URL,"secret_token":WEBHOOK_SECRET,"allowed_updates":["message"],"drop_pending_updates":False})
-    yield
-    await app.state.db.close()
+    app.state.db = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=5)
+    app.state.webhook_task = asyncio.create_task(keep_webhook_registered(app))
+    try:
+        yield
+    finally:
+        app.state.webhook_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await app.state.webhook_task
+        await app.state.db.close()
 
 app=FastAPI(lifespan=lifespan)
 
