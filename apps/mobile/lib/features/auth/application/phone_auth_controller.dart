@@ -85,6 +85,7 @@ class PhoneEntryController extends Notifier<PhoneEntryState> {
       final result = await ref.read(authRepositoryProvider).sendPhoneOtp(phone: phone);
       state = state.copyWith(
         isSubmitting: false,
+        rawPhone: phone,
         otpSent: true,
         retryAfterSeconds: result.retryAfterSeconds,
         clearTelegramDeepLink: true,
