@@ -90,10 +90,9 @@ func run() error {
 	limiter := auth.NewLimiter(rdb)
 
 	// Phone and email delivery are independent. When bot credentials exist,
-	// phone registration is bot-only: Telegram Bot API traffic is routed via
-	// the Google Apps Script relay because Hugging Face cannot reach Telegram
-	// directly. Do not silently fall back to Telegram Gateway; users must
-	// complete the bot's /start + own-contact verification flow.
+	// phone registration uses the dedicated verification bot directly through
+	// Telegram Bot API. Do not silently fall back to Telegram Gateway; users
+	// must complete the bot's /start + own-contact verification flow.
 	var phoneSender otp.Sender = otp.NewConsoleSender()
 	botConfigured := cfg.TelegramBotToken != "" && cfg.TelegramBotUsername != ""
 	if botConfigured {
