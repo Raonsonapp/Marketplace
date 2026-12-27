@@ -11,40 +11,45 @@ the server log instead of sent anywhere. This is what runs when none of the
 options below is configured. Good for local development and CI; not for
 real users.
 
-## 2. Telegram bot — recommended if you already made one
+## 2. Telegram verification bot — primary YouShop phone registration
 
-If you already have a bot from [@BotFather](https://t.me/BotFather) (no
-separate business signup, unlike Telegram Gateway below), this delivers OTP
-codes as a message from that bot.
+Phone registration is performed through `@VERIFICATIONYOUSHOPBOT`. It is
+not Telegram Gateway OTP delivery.
 
-**The catch:** a plain bot can only message a user who has already opened a
-chat with it — there's no API to message an arbitrary phone number cold.
-So the first time a phone number is used, the flow is:
+1. The app sends `POST /auth/send-phone-otp` with the phone in E.164 format.
+2. If the phone is not linked, the API returns `TELEGRAM_NOT_LINKED` and
+   a short-lived deep link containing a random one-time token.
+3. The user opens the bot and presses **Start**.
+4. The bot asks the user to share their own Telegram contact. The backend
+   verifies that Telegram's `contact.user_id` matches the sender and that
+   the shared number matches the number entered in YouShop.
+5. The user returns to YouShop and requests the code again. The bot sends
+   the OTP to the verified chat.
+6. The user enters the OTP in YouShop; the backend verifies it and creates
+   or logs into the account.
 
-1. The mobile app calls `send-otp` as usual.
-2. The backend doesn't yet know which Telegram chat that phone belongs to,
-   so it returns `TELEGRAM_NOT_LINKED` with a `deep_link` in the error's
-   `details` — `https://t.me/<bot_username>?start=<phone, base64url>`.
-3. The app opens that link, the user presses **Start** in Telegram.
-4. `internal/pkg/telegrambot.Poller` (started automatically in
-   `cmd/server/main.go` whenever `TELEGRAM_BOT_TOKEN` is set, long-polling
-   `getUpdates` — no public webhook needed) records that phone→chat link
-   and replies confirming it in the bot chat.
-5. The app retries `send-otp`; this time the backend knows the chat and
-   `otp.TelegramBotSender` (`internal/pkg/otp/telegrambot.go`) sends the
-   code as a normal bot message. Every OTP after that for the same phone
-   number delivers immediately — the Start step is one-time per phone.
+The challenge expires after 10 minutes and is single-use. A phone number
+is never placed in the deep-link payload.
 
-Setup:
-1. You already have a bot token from BotFather (`123456:ABC-...`) and its
-   `@username`.
-2. Set `TELEGRAM_BOT_TOKEN` (the token) and `TELEGRAM_BOT_USERNAME` (the
-   username, with or without the `@`) in the backend's environment.
-3. Redeploy. The server log should show
-   `otp: delivering codes via Telegram bot @<username>` on boot.
+### Hosting through Hugging Face
 
-`TELEGRAM_BOT_TOKEN` takes priority over `TELEGRAM_GATEWAY_TOKEN` below when
-both are set.
+Hugging Face cannot reliably reach Telegram Bot API directly in this
+deployment. The existing Google Apps Script relay proxies the bot's
+`getMe`, `getUpdates`, and `sendMessage` calls. Configure:
+
+- `TELEGRAM_BOT_TOKEN` — BotFather token in Hugging Face Secrets.
+- `TELEGRAM_BOT_USERNAME` — `VERIFICATIONYOUSHOPBOT`, without @.
+- `TELEGRAM_GATEWAY_PROXY_URL` — existing Apps Script Web App URL.
+- `TELEGRAM_GATEWAY_PROXY_SECRET` — same secret as Apps Script
+  `RELAY_SECRET`.
+- Apps Script **Script Properties** must also contain
+  `TELEGRAM_BOT_TOKEN` with the same bot token.
+- `ENV=production`.
+
+The relay setup is documented in `docs/TELEGRAM_RELAY_SETUP.md`. If bot
+credentials are configured, the backend uses the bot path only. It does not
+silently fall back to Telegram Gateway. If the relay is unavailable in
+production, phone OTP fails closed without logging the code.
 
 ## 3. Telegram Gateway — no linking step, needs a separate signup
 
@@ -60,22 +65,17 @@ Setup:
 2. Create an API token (Account → API access).
 3. Set `TELEGRAM_GATEWAY_TOKEN` in the backend's environment.
 
-Once set, `cmd/server/main.go` automatically switches `otp.Sender` from
-`ConsoleSender` to `otp.TelegramGatewaySender`
-(`internal/pkg/otp/telegram.go`) — no other code changes. The code is still
-generated, bcrypt-hashed, and verified entirely by TajikShop's own
-`OTPManager` (see `docs/SECURITY.md`); Telegram is purely the delivery
-channel, exactly like an SMS gateway would be.
+Telegram Gateway is retained only as a legacy delivery option when
+verification-bot credentials are not configured. When
+`TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` are present, YouShop uses
+the verification bot exclusively and does not fall back to Gateway. The OTP
+is still generated, bcrypt-hashed, and verified by TajikShop's own
+`OTPManager` (see `docs/SECURITY.md`).
 
-**If the backend host can't reach Telegram at all:** some hosts (observed:
-Hugging Face Spaces) fail every single request to
-`gatewayapi.telegram.org`/`api.telegram.org` with a TLS handshake timeout —
-a network-level block on that host, not something fixable by raising
-timeouts. If the server log shows `net/http: TLS handshake timeout` (or
-`TLS handshake failure`) no matter how long the configured timeout is, see
-`docs/TELEGRAM_RELAY_SETUP.md` — a free Google Apps Script relay that
-routes around it in about five minutes, no code changes needed on top of
-what's already here.
+If direct Bot API access fails in the deployed Space, inspect its
+runtime logs and outbound network behavior before changing providers. The
+optional Apps Script relay remains available for legacy Gateway/email
+integrations, but it is not part of the verification-bot phone flow.
 
 ## 4. Firebase Phone Auth — alternative, client-driven
 
@@ -92,11 +92,8 @@ app can offer either as a sign-in option.
 
 ## Recommendation
 
-For a Tajikistan-focused launch with no billing account requirement: if you
-already have a Telegram bot, set `TELEGRAM_BOT_TOKEN`/`TELEGRAM_BOT_USERNAME`
-— it's the fastest path from what most people already have. If a one-time
-"open the bot and press Start" step per user isn't acceptable, apply for
-Telegram Gateway instead and set `TELEGRAM_GATEWAY_TOKEN`. Leave
-`FIREBASE_WEB_API_KEY` unset either way unless you specifically want
-client-driven Firebase verification. All three are already wired end-to-end
-and require only environment variables to switch on.
+For the YouShop phone-registration flow, use `@VERIFICATIONYOUSHOPBOT`
+directly from the Hugging Face backend. Telegram Gateway is a separate legacy
+delivery option and is not used when the verification bot credentials are
+configured. Firebase Phone Auth remains an optional alternative only if the
+project intentionally enables that separate flow.

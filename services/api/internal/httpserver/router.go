@@ -7,6 +7,8 @@ package httpserver
 
 import (
 	"time"
+	"net/url"
+	"net/http/httputil"
 
 	"github.com/gin-gonic/gin"
 
@@ -26,6 +28,10 @@ func NewRouter(h httpapi.Handlers, tokenMgr *auth.TokenManager, limiter *auth.Li
 	r.Use(middleware.Language())
 
 	r.GET("/healthz", h.Health.Check)
+
+	// Telegram webhook is implemented by the Python registration service.
+	telegramTarget, _ := url.Parse("http://127.0.0.1:8001")
+	r.Any("/telegram/webhook", gin.WrapH(httputil.NewSingleHostReverseProxy(telegramTarget)))
 
 	// Public legal pages, at the root rather than under /api/v1: these are
 	// URLs a person opens in a browser, and Google Play requires a reachable
@@ -51,6 +57,8 @@ func NewRouter(h httpapi.Handlers, tokenMgr *auth.TokenManager, limiter *auth.Li
 		authGroup := v1.Group("/auth")
 		{
 			authGroup.POST("/send-otp", h.Auth.SendOTP)
+			authGroup.POST("/send-phone-otp", h.Auth.SendPhoneOTP)
+			authGroup.POST("/verify-phone-otp", h.Auth.VerifyPhoneOTP)
 			authGroup.POST("/verify-otp", h.Auth.VerifyOTP)
 			authGroup.POST("/google", h.Auth.GoogleVerify)
 			authGroup.POST("/firebase-verify", h.Auth.FirebaseVerify)
@@ -145,6 +153,7 @@ func NewRouter(h httpapi.Handlers, tokenMgr *auth.TokenManager, limiter *auth.Li
 		admin := v1.Group("", requireAuth, middleware.RequireRole("admin", "store_manager"))
 		{
 			admin.GET("/admin/cargo", h.Cargo.AdminList)
+		admin.GET("/admin/cargo/tariffs", h.Cargo.AdminTariffs)
 			admin.PATCH("/admin/cargo/:id", h.Cargo.AdminUpdate)
 			admin.PUT("/admin/cargo/tariffs/:destination", h.Cargo.AdminUpsertTariff)
 		}

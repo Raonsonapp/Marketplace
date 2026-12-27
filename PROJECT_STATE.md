@@ -5,7 +5,7 @@ Update this file whenever a phase/feature status changes.
 
 ## Current phase
 
-**Phases 1–3 and 5 complete and verified**; Phase 5 (promotions, reviews,
+**Phases 1–3 and 5 complete and verified; Phase 6 in progress**. Phase 5 (promotions, reviews,
 notifications, support chat) landed on both backend and mobile and is
 merged to `main`. Android Release Build CI is now green end-to-end and has
 produced a real, installable APK/AAB (`.github/workflows/android-release.yml`,
@@ -216,6 +216,10 @@ Phase 9 (real signing key + Play submission).
       Workflow now also triggers on push to `main` and `workflow_dispatch`,
       not only on `v*` tags. See `docs/DEPLOYMENT.md`.
 
+## In progress
+
+- [~] Phase 6 — Admin web console + phone registration: `apps/admin` has the initial cargo queue and TJ/RU tariff editor, with staff-only APIs and a responsive Deep Forest / Emerald design. Mobile sign-in now uses phone OTP through `@VERIFICATIONYOUSHOPBOT`; backend has `/auth/send-phone-otp` and `/auth/verify-phone-otp`, one-time Telegram link challenges, contact ownership verification, OTP routing, and expiry cleanup. Existing Flutter theme and shopping screens are preserved. Admin, mobile, and backend CI are required before merge.
+
 ## Not started
 
 - [ ] Phase 4 — Run the mobile app against the live backend
@@ -223,7 +227,6 @@ Phase 9 (real signing key + Play submission).
       slice end-to-end; currently wired in code on both sides but never
       exercised together live in this sandbox (no Android/emulator
       environment here — see PROJECT_STATE known issues)
-- [ ] Phase 6 — Admin web panel (`apps/admin`)
 - [ ] Phase 7 — Test suites (unit/widget/API) incl. the required edge cases
       (out-of-stock, price-changed cart, invalid/expired promo, double order
       submission, network timeout, unauthorized/expired token, duplicate
@@ -233,10 +236,7 @@ Phase 9 (real signing key + Play submission).
 
 ## Known issues / open decisions
 
-- SMS delivery: three paths now exist — console-log OTP (no setup, dev
-  default), Telegram Gateway (recommended: free, no billing account,
-  strong in Tajikistan/CIS), and Firebase Phone Auth (real SMS but needs a
-  Google Cloud Blaze billing account). See `docs/SMS_PROVIDERS.md`.
+- Phone OTP: `@VERIFICATIONYOUSHOPBOT` must be configured with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME=VERIFICATIONYOUSHOPBOT` in the API host's Secrets. The bot must be reachable from the host and only links a number after the user shares their own Telegram contact; a 10-minute one-time challenge prevents arbitrary number claims. Telegram Gateway is a fallback when configured. Production does not log phone OTP codes. See `docs/SMS_PROVIDERS.md`.
 - Real online payment provider not yet selected — `payment.Provider`
   interface has only `cash_on_delivery` implemented, as required.
 - Map provider: backend delivery-zone checks still use raw lat/lng +

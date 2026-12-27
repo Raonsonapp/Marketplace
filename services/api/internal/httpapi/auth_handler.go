@@ -52,6 +52,43 @@ func (h *AuthHandler) SendOTP(c *gin.Context) {
 	ok(c, dto.SendOTPResponse{RetryAfterSeconds: retryAfter})
 }
 
+func (h *AuthHandler) SendPhoneOTP(c *gin.Context) {
+	var req dto.SendPhoneOTPRequest
+	if err := c.ShouldBindJSON(&req); err != nil || !dto.ValidPhone(req.Phone) {
+		handleErr(c, apperr.New(apperr.CodePhoneInvalid, map[string]any{"field": "phone"}))
+		return
+	}
+	retryAfter, err := h.svc.SendPhoneOTP(c.Request.Context(), req.Phone, c.ClientIP())
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	ok(c, dto.SendOTPResponse{RetryAfterSeconds: retryAfter})
+}
+
+func (h *AuthHandler) VerifyPhoneOTP(c *gin.Context) {
+	var req dto.VerifyPhoneOTPRequest
+	if err := c.ShouldBindJSON(&req); err != nil || !dto.ValidPhone(req.Phone) {
+		handleErr(c, apperr.New(apperr.CodePhoneInvalid, map[string]any{"field": "phone"}))
+		return
+	}
+	if !dto.ValidOTPCode(req.Code) {
+		handleErr(c, apperr.New(apperr.CodeOTPInvalid, nil))
+		return
+	}
+	res, err := h.svc.VerifyPhoneOTP(c.Request.Context(), req.Phone, req.Code, deviceInfo(c))
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	ok(c, dto.AuthResponse{
+		AccessToken: res.AccessToken,
+		RefreshToken: res.RefreshToken,
+		User: dto.NewUserResponse(*res.User),
+		IsNewUser: res.IsNewUser,
+	})
+}
+
 func (h *AuthHandler) VerifyOTP(c *gin.Context) {
 	var req dto.VerifyOTPRequest
 	if err := c.ShouldBindJSON(&req); err != nil {

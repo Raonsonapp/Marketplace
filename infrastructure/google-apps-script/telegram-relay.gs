@@ -22,7 +22,8 @@
  * Deployment — see docs/TELEGRAM_RELAY_SETUP.md for the full walkthrough:
  *   1. script.google.com -> New project -> paste this file's contents.
  *   2. Project Settings (gear icon) -> Script Properties -> add
- *      RELAY_SECRET and TELEGRAM_GATEWAY_TOKEN.
+ *      RELAY_SECRET and TELEGRAM_BOT_TOKEN. TELEGRAM_GATEWAY_TOKEN is
+ *      only needed if the legacy Gateway branch is used.
  *   3. Deploy -> New deployment -> type "Web app" -> Execute as: Me ->
  *      Who has access: Anyone -> Deploy -> copy the /exec URL.
  *   4. On the backend, set TELEGRAM_GATEWAY_PROXY_URL to that URL and
@@ -68,6 +69,47 @@ function doPost(e) {
     } catch (err) {
       // Most commonly the daily MailApp quota being exhausted.
       return jsonResponse({ ok: false, error: "relay: sendEmail failed: " + String(err) });
+    }
+  }
+
+  // kind="bot_api": proxy the verification bot's Bot API calls. This lets
+  // Hugging Face poll updates and send bot messages without direct Telegram
+  // network access. Only the three required methods are exposed.
+  if (body.kind === "bot_api") {
+    var botToken = props.getProperty("TELEGRAM_BOT_TOKEN");
+    var method = String(body.method || "");
+    var allowed = { getMe: true, getUpdates: true, sendMessage: true, deleteWebhook: true };
+    if (!botToken) return jsonResponse({ ok: false, description: "relay: TELEGRAM_BOT_TOKEN not configured" });
+    if (!allowed[method]) return jsonResponse({ ok: false, description: "relay: Bot API method not allowed" });
+
+    var params = body.params || {};
+    var apiUrl = TELEGRAM_BOT_HOST + "/bot" + botToken + "/" + method;
+    var fetchOptions = { muteHttpExceptions: true };
+
+    if (method === "getUpdates" || method === "getMe") {
+      var query = [];
+      Object.keys(params).forEach(function (key) {
+        if (params[key] !== undefined && params[key] !== null) {
+          query.push(encodeURIComponent(key) + "=" + encodeURIComponent(
+            typeof params[key] === "object" ? JSON.stringify(params[key]) : String(params[key])
+          ));
+        }
+      });
+      if (query.length) apiUrl += "?" + query.join("&");
+      fetchOptions.method = "get";
+    } else {
+      fetchOptions.method = "post";
+      fetchOptions.contentType = "application/json";
+      fetchOptions.payload = JSON.stringify(params);
+    }
+
+    try {
+      var apiResponse = UrlFetchApp.fetch(apiUrl, fetchOptions);
+      return ContentService.createTextOutput(apiResponse.getContentText()).setMimeType(
+        ContentService.MimeType.JSON
+      );
+    } catch (err) {
+      return jsonResponse({ ok: false, description: "relay: Bot API request failed" });
     }
   }
 

@@ -76,15 +76,11 @@ type Config struct {
 	TelegramGatewayProxyURL    string
 	TelegramGatewayProxySecret string
 
-	// TelegramBotToken/TelegramBotUsername switch OTP delivery to a plain
-	// Telegram bot (via @BotFather) instead of Telegram Gateway — see
-	// docs/SMS_PROVIDERS.md. Takes priority over TelegramGatewayToken when
-	// both are set. Requires the user to open the bot and press Start
-	// before their first code can be delivered (internal/pkg/telegrambot
-	// polls for that); TelegramGatewayToken has no such requirement, so
-	// prefer it when applying for real Telegram Gateway access is an
-	// option. Optional: when both are empty, OTP codes are logged via
-	// ConsoleSender (local dev) as before.
+	// TelegramBotToken/TelegramBotUsername enable bot-based phone registration.
+	// When present, the dedicated verification bot is the only phone OTP
+	// channel. If the optional Google Apps Script relay is configured, all
+	// Bot API calls use it; otherwise the backend calls Telegram directly.
+	// Telegram Gateway is never used as a silent fallback.
 	TelegramBotToken    string
 	TelegramBotUsername string
 

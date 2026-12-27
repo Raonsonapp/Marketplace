@@ -54,7 +54,7 @@
   "authResendCode": "Resend code",
   "authResendCodeIn": "Resend available in {seconds}s",
   "authVerify": "Verify",
-  "authChangeNumber": "Change email",
+  "authChangeNumber": "Change phone number",
   "authLogout": "Log out",
   "authCompleteRegTitle": "Enter your email",
   "authCompleteRegSubtitle": "Last step: add your email for notifications and account recovery",

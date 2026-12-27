@@ -254,3 +254,32 @@ func TestOTPPerPhoneSendRateLimit(t *testing.T) {
 		t.Fatal("expected an error on immediate second send")
 	}
 }
+
+type failingOTPSender struct{}
+
+func (failingOTPSender) Send(context.Context, string, string) error {
+	return errors.New("simulated Telegram not-linked delivery")
+}
+
+func TestOTPDeliveryFailureReleasesResendCooldown(t *testing.T) {
+	mgr, _, _ := newTestManager(t)
+	ctx := context.Background()
+	phone := "+992900000099"
+	mgr.sender = failingOTPSender{}
+
+	if _, err := mgr.SendOTP(ctx, phone, "1.2.3.4"); err == nil {
+		t.Fatal("expected simulated delivery failure")
+	}
+
+	// A user who has just linked their Telegram contact must be able to
+	// retry immediately instead of waiting out a cooldown for a code they
+	// never received.
+	sender := &capturingSender{}
+	mgr.sender = sender
+	if _, err := mgr.SendOTP(ctx, phone, "1.2.3.4"); err != nil {
+		t.Fatalf("retry after failed delivery should succeed, got %v", err)
+	}
+	if len(sender.last()) != 6 {
+		t.Fatalf("expected a new six-digit code, got %q", sender.last())
+	}
+}

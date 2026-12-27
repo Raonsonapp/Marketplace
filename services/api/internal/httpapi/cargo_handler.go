@@ -31,6 +31,17 @@ func (h *CargoHandler) Tariffs(c *gin.Context) {
 	ok(c, gin.H{"data": dto.NewCargoTariffListResponse(tariffs)})
 }
 
+// AdminTariffs handles GET /admin/cargo/tariffs — includes inactive rows and
+// is only mounted behind the admin/store-manager RBAC middleware.
+func (h *CargoHandler) AdminTariffs(c *gin.Context) {
+	tariffs, err := h.svc.AdminTariffs(c.Request.Context())
+	if err != nil {
+		handleErr(c, err)
+		return
+	}
+	ok(c, gin.H{"data": dto.NewAdminCargoTariffListResponse(tariffs)})
+}
+
 // List handles GET /cargo.
 func (h *CargoHandler) List(c *gin.Context) {
 	limit := queryLimit(c)

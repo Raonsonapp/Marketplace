@@ -1,129 +1,67 @@
-# Telegram Relay Setup (when Telegram is unreachable from the backend's host)
+# YouShop Telegram Verification Bot — Hugging Face + Google Apps Script relay
 
-## When you need this
+The YouShop Hugging Face Space cannot complete TLS connections to
+`api.telegram.org` (runtime logs show a TLS handshake timeout). Increasing
+Go HTTP timeouts does not repair a blocked network route. Route Bot API
+requests through the Google Apps Script relay already included in this repo.
+The app continues to use the dedicated `@VERIFICATIONYOUSHOPBOT`; Telegram
+Gateway is not used for phone OTP.
 
-The backend log shows OTP sends failing like this, on every attempt, for
-every phone number, no matter how long the timeout is set to:
+## Configure Google Apps Script
 
-```
-otp: telegram gateway request failed: Post "https://gatewayapi.telegram.org/sendVerificationMessage": net/http: TLS handshake timeout
-```
+1. Open [script.google.com](https://script.google.com) and create a project.
+2. Paste the complete `infrastructure/google-apps-script/telegram-relay.gs`
+   file into `Code.gs`.
+3. Open **Project Settings → Script Properties** and add:
+   - `RELAY_SECRET`: a long random secret (32+ characters).
+   - `TELEGRAM_BOT_TOKEN`: BotFather token for `@VERIFICATIONYOUSHOPBOT`.
+4. Choose **Deploy → New deployment → Web app**.
+5. Set **Execute as: Me** and **Who has access: Anyone**. Deploy and copy
+   the URL ending in `/exec`.
+6. If the script is changed later, use **Manage deployments → Edit → New
+   version → Deploy** to publish the updated version.
 
-This means the host running the backend (Hugging Face Spaces, in this
-project's case) cannot open a TLS connection to Telegram's servers at all —
-it's a network-level block on that host's outbound traffic, not slowness.
-Raising `http.Client` timeouts cannot fix a connection that never
-completes; the fix is to send the request from somewhere that *can* reach
-Telegram, and have that place hand the result back to the backend.
+The relay permits only `getMe`, `deleteWebhook`, `getUpdates`, and
+`sendMessage` for the bot. It checks the shared secret in the JSON body.
+The bot token stays in Apps Script Script Properties and is not sent from
+the backend to the relay.
 
-**A Cloudflare Worker was tried first and does not work for this**:
-`gatewayapi.telegram.org`/`api.telegram.org` failed as expected, but so did
-plain requests to `www.cloudflare.com` and `discord.com` — hosts with
-nothing to do with Telegram, chosen only because they're served from
-Cloudflare's shared edge network. That means the block isn't
-Telegram-specific; it's Cloudflare's entire network, so no Cloudflare
-Worker (custom domain or not) can ever reach it from that host. If you're
-diagnosing a *different* deployment and want to check this yourself before
-picking a relay host, add a temporary route that GETs a handful of external
-hosts and compares which succeed — that's exactly what ruled Cloudflare out
-here.
+## Configure Hugging Face Space
 
-Google's network was not blocked (`google.com`, `script.google.com` both
-succeeded fast), so the relay lives on **Google Apps Script** instead:
-completely free, no billing account required (unlike Firebase Phone Auth,
-which needs the Blaze plan even for free-tier usage), deployed entirely
-from `script.google.com` with nothing but a Google account — no command
-line.
+In **YouShop Space → Settings → Variables and secrets**, set:
 
-## Steps
-
-### 1. Create the Apps Script project
-
-1. Go to <https://script.google.com>, sign in with any Google account.
-2. **New project**.
-3. Delete the placeholder `Code.gs` contents and paste the full contents of
-   [`infrastructure/google-apps-script/telegram-relay.gs`](../infrastructure/google-apps-script/telegram-relay.gs)
-   from this repo.
-4. Rename the project (top left, "Untitled project") to something like
-   `youshop-telegram-relay` — cosmetic only.
-
-### 2. Set the script properties
-
-These are Apps Script's equivalent of secrets — not visible to anyone the
-project isn't shared with, not exposed to callers.
-
-1. Click the gear icon (**Project Settings**) in the left sidebar.
-2. Scroll to **Script Properties** → **Add script property**.
-3. Add two properties:
-   - `RELAY_SECRET` = any long random string you make up (e.g.
-     `openssl rand -hex 32`, or just mash the keyboard for 40+ characters —
-     it only needs to be unguessable).
-   - `TELEGRAM_GATEWAY_TOKEN` = the same Telegram Gateway token already set
-     as `TELEGRAM_GATEWAY_TOKEN` on the backend (copy it from wherever the
-     backend's secrets are configured, e.g. Hugging Face Space secrets).
-4. **Save**.
-
-### 3. Deploy as a Web App
-
-1. Back in the editor, **Deploy** (top right) → **New deployment**.
-2. Click the gear icon next to "Select type" → **Web app**.
-3. Settings: **Execute as: Me**, **Who has access: Anyone**.
-4. **Deploy**. Google will ask you to authorize the script (it's calling an
-   external URL via `UrlFetchApp`) — review and allow it.
-5. Copy the **Web app URL** shown (ends in `/exec`).
-
-### 4. Configure the backend
-
-Add two secrets to the Hugging Face Space (same place `DATABASE_URL`,
-`JWT_SECRET`, etc. are already set):
-
-| Secret | Value |
+| Name | Value |
 |---|---|
-| `TELEGRAM_GATEWAY_PROXY_URL` | the Web App URL from step 3.5 |
-| `TELEGRAM_GATEWAY_PROXY_SECRET` | the same value you set as `RELAY_SECRET` in step 2 |
+| `ENV` | `production` |
+| `TELEGRAM_BOT_TOKEN` | Same bot token |
+| `TELEGRAM_BOT_USERNAME` | `VERIFICATIONYOUSHOPBOT` (without @) |
+| `TELEGRAM_GATEWAY_PROXY_URL` | Apps Script Web App `/exec` URL |
+| `TELEGRAM_GATEWAY_PROXY_SECRET` | Same value as Apps Script `RELAY_SECRET` |
 
-Restart/redeploy the Space. The boot log should now show:
+Do not put tokens or secrets in GitHub files, screenshots, or chat messages.
+Use a dedicated token for this bot; do not reuse another bot's token.
 
+## Verify deployment
+
+Restart the Space. Successful startup should log:
+
+```text
+otp: verification bot enabled through Google Apps Script relay with long polling (@VERIFICATIONYOUSHOPBOT)
 ```
-otp: delivering codes via Telegram Gateway (relayed through https://script.google.com/macros/s/.../exec)
-```
 
-Send a test OTP — it should now succeed instead of timing out.
+Then test the complete flow:
+1. Enter a supported phone number in YouShop.
+2. Open the one-time bot link, press Start, and share your own contact.
+3. Confirm the bot says the number is verified.
+4. Return to YouShop and request the OTP again.
+5. Confirm the code arrives in the linked bot chat.
+6. Enter it in the app and verify registration/login completes.
 
-### If you change the script later
+The backend checks that the shared Telegram contact belongs to the sender
+and matches the entered phone. The link challenge is one-time and expires
+after 10 minutes. Only one backend replica may long-poll this bot token;
+the backend removes an old webhook before starting polling.
 
-Apps Script Web App URLs stay the same across re-deployments **only** if
-you edit the existing deployment (**Deploy → Manage deployments → edit
-(pencil icon) → New version → Deploy**) rather than creating a fresh one.
-Creating a brand new deployment gives a new URL, which would need updating
-in the backend's `TELEGRAM_GATEWAY_PROXY_URL` secret too.
-
-## Optional: owner alerts (new seller applications & support messages)
-
-The same relay can also deliver the owner's operational alerts — a Telegram
-message to you whenever a customer opens a "become a seller" application or
-sends a support-chat message — so you can run the shop without an admin
-panel or a paid email service. This is off until you configure it.
-
-1. **Your bot** — you need the Telegram bot from `@BotFather` whose token is
-   `TELEGRAM_BOT_TOKEN` (the app's is `VerificationYouShopBot`). In the Apps
-   Script project's **Script Properties**, add one more property:
-   `TELEGRAM_BOT_TOKEN` = that bot token.
-2. **Your chat id** — open that bot in Telegram and press **Start** (or send
-   it any message), then message `@userinfobot`, which replies with your
-   numeric id. (That number is your chat id.)
-3. **Backend** — set the secret `TELEGRAM_ADMIN_CHAT_ID` to that number.
-   Nothing else — the alerts reuse the `TELEGRAM_GATEWAY_PROXY_URL`/
-   `TELEGRAM_GATEWAY_PROXY_SECRET` you already set for OTP.
-
-On boot the log shows `notify: owner alerts ... enabled for chat <id>`, and
-from then on new seller applications and new support messages arrive in your
-Telegram. Leave `TELEGRAM_ADMIN_CHAT_ID` unset to keep alerts off.
-
-## Reverting
-
-If Telegram (or Google) ever becomes unreachable and something else needs
-to change, or the backend moves to different hosting with normal outbound
-access, just remove `TELEGRAM_GATEWAY_PROXY_URL` and
-`TELEGRAM_GATEWAY_PROXY_SECRET` — the backend falls back to calling
-`gatewayapi.telegram.org` directly, no code changes needed either way.
+Keep the bot token and relay secret private. The relay also supports the
+existing email delivery integration. No Cloudflare Worker or Telegram
+Gateway is needed for this bot-registration flow.

@@ -25,6 +25,20 @@ class AuthRepository {
     return AuthTokens.fromJson(json);
   }
 
+  /// Requests an OTP through the YouShop Telegram verification bot.
+  Future<SendOtpResult> sendPhoneOtp({required String phone}) async {
+    final json = await _client.post('/auth/send-phone-otp', data: {'phone': phone});
+    return SendOtpResult.fromJson(json);
+  }
+
+  Future<AuthTokens> verifyPhoneOtp({required String phone, required String code}) async {
+    final json = await _client.post('/auth/verify-phone-otp', data: {
+      'phone': phone,
+      'code': code,
+    });
+    return AuthTokens.fromJson(json);
+  }
+
   Future<AuthTokens> signInWithGoogle({required String idToken}) async {
     final json = await _client.post('/auth/google', data: {'id_token': idToken});
     return AuthTokens.fromJson(json);

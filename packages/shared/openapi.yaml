@@ -187,16 +187,70 @@ components:
         created_at: { type: string, format: date-time }
 
 paths:
-  /auth/send-otp:
+  /auth/send-phone-otp:
     post:
-      summary: Send OTP to a phone number
+      summary: Send OTP to a phone after Telegram contact ownership is linked
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
               required: [phone]
-              properties: { phone: { type: string } }
+              properties:
+                phone: { type: string, pattern: '^\\+992[0-9]{9}$|^\\+7[0-9]{10}$' }
+      responses:
+        "200":
+          description: OTP delivered to the linked Telegram chat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { retry_after_seconds: { type: integer } }
+        "428":
+          description: Telegram contact has not been linked yet
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503":
+          description: No phone OTP delivery provider is configured or reachable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /auth/verify-phone-otp:
+    post:
+      summary: Verify phone OTP and create or sign in to the customer account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone: { type: string }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        "200":
+          description: Authenticated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthTokens" }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /auth/send-otp:
+    post:
+      summary: Send optional email OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties: { email: { type: string, format: email } }
       responses:
         "200":
           description: OTP sent
@@ -209,16 +263,17 @@ paths:
 
   /auth/verify-otp:
     post:
-      summary: Verify OTP and obtain tokens
+      summary: Verify optional email OTP and obtain tokens
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
-              required: [phone, code]
+              required: [email, code]
               properties:
-                phone: { type: string }
-                code: { type: string }
+                email: { type: string, format: email }
+                code: { type: string, pattern: '^[0-9]{6}$' }
       responses:
         "200":
           description: Authenticated

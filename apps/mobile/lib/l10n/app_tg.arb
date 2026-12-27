@@ -61,7 +61,7 @@
     "placeholders": {"seconds": {"type": "int"}}
   },
   "authVerify": "Тасдиқ кардан",
-  "authChangeNumber": "Тағйир додани почта",
+  "authChangeNumber": "Тағйир додани рақам",
   "authLogout": "Баромадан",
   "authCompleteRegTitle": "Почтаи электрониро ворид кунед",
   "authCompleteRegSubtitle": "Марҳилаи охирин: барои огоҳиномаҳо ва барқарорсозии дастрасӣ почтаи электрониатонро гузоред",

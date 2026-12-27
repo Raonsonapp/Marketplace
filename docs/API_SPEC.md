@@ -42,10 +42,12 @@ point at it rather than duplicating it.
 
 ### Auth
 ```
-POST   /auth/send-otp          { email }                         -> { retry_after_seconds } — the code is
-                                                                     emailed via the Apps Script relay
-                                                                     (docs/TELEGRAM_RELAY_SETUP.md); there
-                                                                     is no SMS path.
+POST   /auth/send-phone-otp    { phone }                         -> { retry_after_seconds } — delivers to the
+                                                                     Telegram chat linked to the user's own
+                                                                     shared contact; first use returns
+                                                                     TELEGRAM_NOT_LINKED + details.deep_link.
+POST   /auth/verify-phone-otp  { phone, code }                   -> { access_token, refresh_token, user, is_new_user }
+POST   /auth/send-otp          { email }                         -> { retry_after_seconds } — optional email fallback.
 POST   /auth/verify-otp        { email, code }                   -> { access_token, refresh_token, user, is_new_user }
 POST   /auth/google            { id_token }                      -> { access_token, refresh_token, user, is_new_user }
 POST   /auth/refresh           { refresh_token }                 -> { access_token, refresh_token }
@@ -150,6 +152,7 @@ POST   /cargo/:id/cancel                       -> withdraw a parcel the warehous
 Operator surface (role: admin/store_manager):
 ```
 GET    /admin/cargo                            -> queue, unfinished first; ?status= to filter
+GET    /admin/cargo/tariffs                    -> all TJ/RU tariff rows, including inactive; staff only
 PATCH  /admin/cargo/:id       { track_code?, weight_kg?, status?, note? }
                                                -> the price is always recomputed server-side as
                                                   weight x the destination's rate; there is no cost field

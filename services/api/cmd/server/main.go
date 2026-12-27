@@ -64,6 +64,8 @@ func run() error {
 	userRepo := repository.NewUserRepository()
 	sessionRepo := repository.NewSessionRepository()
 	otpRepo := repository.NewOTPRepository()
+	telegramLinkRepo := repository.NewTelegramLinkRepository(cfg.JWTSecret)
+	telegramLinkStore := repository.NewTelegramLinkLookupAdapter(telegramLinkRepo, pool)
 	addressRepo := repository.NewAddressRepository()
 	storeRepo := repository.NewStoreRepository()
 	categoryRepo := repository.NewCategoryRepository()
@@ -87,19 +89,31 @@ func run() error {
 	tokenMgr := auth.NewTokenManager(cfg.JWTSecret, cfg.AccessTTL)
 	limiter := auth.NewLimiter(rdb)
 
-	// Login is email-based: the OTP code is mailed to the address the user
-	// signs in with (docs/SMS_PROVIDERS.md). Delivery goes through the same
-	// Google Apps Script relay as the owner alerts, because this host can
-	// reach Google's network but not Telegram's — and cloud hosts generally
-	// block outbound SMTP, so a direct mail send is not an option either.
-	// With no relay configured, codes are logged to the console (local dev).
-	var otpSender otp.Sender = otp.NewConsoleSender()
-	if cfg.TelegramGatewayProxyURL != "" {
-		otpSender = otp.NewEmailSender(cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret, "YouShop")
-		log.Printf("otp: emailing codes via the Apps Script relay (%s)", cfg.TelegramGatewayProxyURL)
-	} else {
-		log.Printf("otp: no email relay configured (TELEGRAM_GATEWAY_PROXY_URL), logging OTP codes to console (dev mode)")
+	// Telegram registration updates are handled by the Python webhook service.
+	// Do not start Go getUpdates: Telegram permits only one update consumer.
+	var phoneSender otp.Sender = otp.NewConsoleSender()
+	botConfigured := cfg.TelegramBotToken != "" && cfg.TelegramBotUsername != ""
+	if botConfigured {
+		if botCheckErr := otp.CheckTelegramBot(cfg.TelegramBotToken, 40*time.Second); botCheckErr == nil {
+			phoneSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore)
+			log.Printf("otp: Telegram delivery enabled; registration updates handled by Python webhook (@%s)", cfg.TelegramBotUsername)
+		} else {
+			log.Printf("otp: Telegram Bot API check failed; phone OTP is disabled: %v", botCheckErr)
+			if cfg.Env == "production" { phoneSender = otp.NewUnavailableSender() }
+		}
+	} else if cfg.Env == "production" {
+		phoneSender = otp.NewUnavailableSender()
 	}
+
+	var emailSender otp.Sender = otp.NewConsoleSender()
+	if cfg.TelegramGatewayProxyURL != "" {
+		emailSender = otp.NewEmailSender(cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret, "YouShop")
+		log.Printf("otp: email delivery enabled through the Apps Script relay")
+	} else if cfg.Env == "production" {
+		emailSender = otp.NewUnavailableSender()
+		log.Printf("otp: no email relay configured; email OTP delivery is disabled")
+	}
+	otpSender := otp.NewRoutingSender(phoneSender, emailSender)
 	otpMgr := auth.NewOTPManager(
 		repository.NewOTPStoreAdapter(otpRepo, pool), otpSender, limiter,
 		cfg.OTPTTL, cfg.OTPResendCD, cfg.BcryptCost,
