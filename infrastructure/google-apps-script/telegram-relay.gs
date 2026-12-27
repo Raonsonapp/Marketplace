@@ -71,6 +71,47 @@ function doPost(e) {
     }
   }
 
+  // kind="bot_api": proxy the verification bot's Bot API calls. This lets
+  // Hugging Face poll updates and send bot messages without direct Telegram
+  // network access. Only the three required methods are exposed.
+  if (body.kind === "bot_api") {
+    var botToken = props.getProperty("TELEGRAM_BOT_TOKEN");
+    var method = String(body.method || "");
+    var allowed = { getMe: true, getUpdates: true, sendMessage: true };
+    if (!botToken) return jsonResponse({ ok: false, description: "relay: TELEGRAM_BOT_TOKEN not configured" });
+    if (!allowed[method]) return jsonResponse({ ok: false, description: "relay: Bot API method not allowed" });
+
+    var params = body.params || {};
+    var apiUrl = TELEGRAM_BOT_HOST + "/bot" + botToken + "/" + method;
+    var fetchOptions = { muteHttpExceptions: true };
+
+    if (method === "getUpdates" || method === "getMe") {
+      var query = [];
+      Object.keys(params).forEach(function (key) {
+        if (params[key] !== undefined && params[key] !== null) {
+          query.push(encodeURIComponent(key) + "=" + encodeURIComponent(
+            typeof params[key] === "object" ? JSON.stringify(params[key]) : String(params[key])
+          ));
+        }
+      });
+      if (query.length) apiUrl += "?" + query.join("&");
+      fetchOptions.method = "get";
+    } else {
+      fetchOptions.method = "post";
+      fetchOptions.contentType = "application/json";
+      fetchOptions.payload = JSON.stringify(params);
+    }
+
+    try {
+      var apiResponse = UrlFetchApp.fetch(apiUrl, fetchOptions);
+      return ContentService.createTextOutput(apiResponse.getContentText()).setMimeType(
+        ContentService.MimeType.JSON
+      );
+    } catch (err) {
+      return jsonResponse({ ok: false, description: "relay: Bot API request failed" });
+    }
+  }
+
   // kind="bot_message": a plain owner-alert (new seller application, new
   // support message) sent via the Bot API. Needs a TELEGRAM_BOT_TOKEN
   // script property; the target chat is the owner's TELEGRAM_ADMIN_CHAT_ID
