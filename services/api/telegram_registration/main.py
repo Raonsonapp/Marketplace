@@ -9,10 +9,10 @@ DATABASE_URL=os.environ["DATABASE_URL"]
 JWT_SECRET=os.environ["JWT_SECRET"].encode()
 PUBLIC_URL=os.environ["TELEGRAM_WEBHOOK_URL"].rstrip("/")
 API=f"https://api.telegram.org/bot{BOT_TOKEN}"
-PHONE_RE=re.compile(r"^\\+992\\d{9}$|^\\+7\\d{10}$")
+PHONE_RE=re.compile(r"^\+992\d{9}$|^\+7\d{10}$")
 
 def normalize_phone(raw):
-    phone=re.sub(r"[ \\-()]", "", raw.strip())
+    phone=re.sub(r"[ ()-]", "", raw.strip())
     if not phone.startswith("+"): phone="+"+phone
     return phone if PHONE_RE.fullmatch(phone) else None
 
