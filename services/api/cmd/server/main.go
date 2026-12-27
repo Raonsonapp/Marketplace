@@ -97,12 +97,25 @@ func run() error {
 	botConfigured := cfg.TelegramBotToken != "" && cfg.TelegramBotUsername != ""
 	if botConfigured {
 		if otp.TelegramBotReachable(cfg.TelegramBotToken, 40*time.Second) {
-			phoneSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore)
 			poller := telegrambot.NewPoller(cfg.TelegramBotToken, telegramLinkStore)
-			go poller.Run(ctx)
-			log.Printf("otp: verification bot enabled directly via Telegram Bot API (@%s)", cfg.TelegramBotUsername)
+			// A bot previously configured for webhook delivery cannot receive
+			// getUpdates until the webhook is removed. Do this before starting
+			// the single long-polling consumer.
+			webhookCtx, webhookCancel := context.WithTimeout(ctx, 15*time.Second)
+			if err := poller.ClearWebhook(webhookCtx); err != nil {
+				webhookCancel()
+				log.Printf("otp: verification bot could not switch to long polling: %v", err)
+				if cfg.Env == "production" {
+					phoneSender = otp.NewUnavailableSender()
+				}
+			} else {
+				webhookCancel()
+				phoneSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore)
+				go poller.Run(ctx)
+				log.Printf("otp: verification bot enabled directly via Telegram Bot API with long polling (@%s)", cfg.TelegramBotUsername)
+			}
 		} else {
-			log.Printf("otp: verification bot is configured but relay/Bot API check failed; bot OTP is disabled")
+			log.Printf("otp: verification bot is configured but direct Telegram Bot API getMe check failed; phone OTP is disabled")
 			if cfg.Env == "production" { phoneSender = otp.NewUnavailableSender() }
 		}
 	} else if cfg.TelegramGatewayToken != "" {
