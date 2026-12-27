@@ -36,6 +36,11 @@ func (s *AuthService) SendOTP(ctx context.Context, email, clientIP string) (int,
 	return s.otpMgr.SendOTP(ctx, normalizeEmail(email), clientIP)
 }
 
+// SendPhoneOTP delivers a code to the Telegram chat linked to this E.164 phone.
+func (s *AuthService) SendPhoneOTP(ctx context.Context, phone, clientIP string) (int, error) {
+	return s.otpMgr.SendOTP(ctx, phone, clientIP)
+}
+
 type VerifyResult struct {
 	AccessToken     string
 	AccessExpiresAt time.Time
@@ -58,6 +63,25 @@ func (s *AuthService) VerifyOTP(ctx context.Context, email, code string, device 
 		user, err = s.users.CreateWithEmail(ctx, s.db, email)
 		if err != nil {
 			return nil, fmt.Errorf("service: create user: %w", err)
+		}
+		isNewUser = true
+	}
+	return s.issueTokens(ctx, user, isNewUser, device)
+}
+
+func (s *AuthService) VerifyPhoneOTP(ctx context.Context, phone, code string, device auth.DeviceInfo) (*VerifyResult, error) {
+	if err := s.otpMgr.VerifyOTP(ctx, phone, code); err != nil {
+		return nil, err
+	}
+	isNewUser := false
+	user, err := s.users.GetByPhone(ctx, s.db, phone)
+	if err != nil {
+		if err != repository.ErrNotFound {
+			return nil, fmt.Errorf("service: lookup phone user: %w", err)
+		}
+		user, err = s.users.Create(ctx, s.db, phone)
+		if err != nil {
+			return nil, fmt.Errorf("service: create phone user: %w", err)
 		}
 		isNewUser = true
 	}
