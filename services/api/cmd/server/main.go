@@ -89,47 +89,20 @@ func run() error {
 	tokenMgr := auth.NewTokenManager(cfg.JWTSecret, cfg.AccessTTL)
 	limiter := auth.NewLimiter(rdb)
 
-	// Phone and email delivery are independent. When bot credentials exist,
-	// phone registration uses the dedicated verification bot directly through
-	// Telegram Bot API. Do not silently fall back to Telegram Gateway; users
-	// must complete the bot's /start + own-contact verification flow.
+	// Telegram registration updates are handled by the Python webhook service.
+	// Do not start Go getUpdates: Telegram permits only one update consumer.
 	var phoneSender otp.Sender = otp.NewConsoleSender()
 	botConfigured := cfg.TelegramBotToken != "" && cfg.TelegramBotUsername != ""
 	if botConfigured {
-		botCheckErr := otp.CheckTelegramBot(cfg.TelegramBotToken, 40*time.Second, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
-		if botCheckErr == nil {
-			poller := telegrambot.NewPoller(cfg.TelegramBotToken, telegramLinkStore, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
-			// A bot previously configured for webhook delivery cannot receive
-			// getUpdates until the webhook is removed. Do this before starting
-			// the single long-polling consumer.
-			webhookCtx, webhookCancel := context.WithTimeout(ctx, 15*time.Second)
-			if err := poller.ClearWebhook(webhookCtx); err != nil {
-				webhookCancel()
-				log.Printf("otp: verification bot could not switch to long polling: %v", err)
-				if cfg.Env == "production" {
-					phoneSender = otp.NewUnavailableSender()
-				}
-			} else {
-				webhookCancel()
-				phoneSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
-				go poller.Run(ctx)
-				if cfg.TelegramGatewayProxyURL != "" && cfg.TelegramGatewayProxySecret != "" {
-					log.Printf("otp: verification bot enabled through Google Apps Script relay with long polling (@%s)", cfg.TelegramBotUsername)
-				} else {
-					log.Printf("otp: verification bot enabled directly via Telegram Bot API with long polling (@%s)", cfg.TelegramBotUsername)
-				}
-			}
+		if botCheckErr := otp.CheckTelegramBot(cfg.TelegramBotToken, 40*time.Second); botCheckErr == nil {
+			phoneSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore)
+			log.Printf("otp: Telegram delivery enabled; registration updates handled by Python webhook (@%s)", cfg.TelegramBotUsername)
 		} else {
 			log.Printf("otp: Telegram Bot API check failed; phone OTP is disabled: %v", botCheckErr)
 			if cfg.Env == "production" { phoneSender = otp.NewUnavailableSender() }
 		}
-	} else if cfg.TelegramGatewayToken != "" {
-		// Legacy Gateway is used only when no verification bot is configured.
-		phoneSender = otp.NewTelegramGatewaySender(cfg.TelegramGatewayToken, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
-		log.Printf("otp: Telegram Gateway phone delivery enabled (legacy mode; no bot credentials configured)")
 	} else if cfg.Env == "production" {
 		phoneSender = otp.NewUnavailableSender()
-		log.Printf("otp: no phone delivery provider configured; phone OTP will return OTP_DELIVERY_UNAVAILABLE")
 	}
 
 	var emailSender otp.Sender = otp.NewConsoleSender()
