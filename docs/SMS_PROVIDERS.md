@@ -65,12 +65,12 @@ Setup:
 2. Create an API token (Account → API access).
 3. Set `TELEGRAM_GATEWAY_TOKEN` in the backend's environment.
 
-Once set, `cmd/server/main.go` automatically switches `otp.Sender` from
-`ConsoleSender` to `otp.TelegramGatewaySender`
-(`internal/pkg/otp/telegram.go`) — no other code changes. The code is still
-generated, bcrypt-hashed, and verified entirely by TajikShop's own
-`OTPManager` (see `docs/SECURITY.md`); Telegram is purely the delivery
-channel, exactly like an SMS gateway would be.
+Telegram Gateway is retained only as a legacy delivery option when
+verification-bot credentials are not configured. When
+`TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` are present, YouShop uses
+the verification bot exclusively and does not fall back to Gateway. The OTP
+is still generated, bcrypt-hashed, and verified by TajikShop's own
+`OTPManager` (see `docs/SECURITY.md`).
 
 **If the backend host can't reach Telegram at all:** some hosts (observed:
 Hugging Face Spaces) fail every single request to
