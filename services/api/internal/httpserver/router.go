@@ -51,6 +51,8 @@ func NewRouter(h httpapi.Handlers, tokenMgr *auth.TokenManager, limiter *auth.Li
 		authGroup := v1.Group("/auth")
 		{
 			authGroup.POST("/send-otp", h.Auth.SendOTP)
+			authGroup.POST("/send-phone-otp", h.Auth.SendPhoneOTP)
+			authGroup.POST("/verify-phone-otp", h.Auth.VerifyPhoneOTP)
 			authGroup.POST("/verify-otp", h.Auth.VerifyOTP)
 			authGroup.POST("/google", h.Auth.GoogleVerify)
 			authGroup.POST("/firebase-verify", h.Auth.FirebaseVerify)
