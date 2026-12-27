@@ -25,6 +25,7 @@ PHONE_RE = re.compile(r"^\\+992\\d{9}$|^\\+7\\d{10}$")
 
 bot = Bot(BOT_TOKEN)
 dp = Dispatcher()
+DB_POOL = None
 
 
 def normalize_phone(raw: str):
@@ -58,7 +59,7 @@ async def handle_registration_message(message):
             await message.answer("Ин рақам дастгирӣ намешавад. Рақами +992 ё +7-ро истифода баред.")
             return
 
-        async with message.bot_data["db"].acquire() as conn:
+        async with DB_POOL.acquire() as conn:
             linked = await conn.fetchval(
                 """
                 WITH challenge AS (
@@ -146,8 +147,9 @@ async def keep_webhook_registered(app):
 
 @asynccontextmanager
 async def lifespan(app):
+    global DB_POOL
     app.state.db = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=5)
-    bot["db"] = app.state.db
+    DB_POOL = app.state.db
     app.state.webhook_task = asyncio.create_task(keep_webhook_registered(app))
     try:
         yield
@@ -156,6 +158,7 @@ async def lifespan(app):
         with suppress(asyncio.CancelledError):
             await app.state.webhook_task
         await app.state.db.close()
+        DB_POOL = None
         await bot.session.close()
 
 
