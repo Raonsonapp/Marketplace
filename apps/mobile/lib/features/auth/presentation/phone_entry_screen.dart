@@ -137,7 +137,7 @@ class _PhoneEntryScreenState extends ConsumerState<PhoneEntryScreen> {
                       const SizedBox(height: AppSpacing.xs),
                       Text(
                         _text(
-                          'Open the verification bot, press Start, then return here and request the code again.',
+                          'Open the verification bot, press Start, share your own phone number, then return here and request the code again.',
                           'Боти тасдиқро кушоед, Start-ро пахш кунед, баъд ба ин ҷо баргашта рамзро боз дархост кунед.',
                           'Откройте бота подтверждения, нажмите Start, затем вернитесь сюда и запросите код повторно.',
                         ),
