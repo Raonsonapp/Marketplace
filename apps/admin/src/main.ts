@@ -456,7 +456,7 @@ root.addEventListener('input', (event) => {
   const target = event.target;
   if (target instanceof HTMLInputElement && target.id === 'cargo-search') {
     searchTerm = target.value;
-    const cursor = target.selectionStart;
+    const cursor = target.selectionStart ?? target.value.length;
     const page = document.querySelector('.page-content');
     if (page && activePage === 'cargo') {
       const next = cargoPage();
