@@ -32,6 +32,8 @@ func NewRouter(h httpapi.Handlers, tokenMgr *auth.TokenManager, limiter *auth.Li
 	// Telegram webhook is implemented by the Python registration service.
 	telegramTarget, _ := url.Parse("http://127.0.0.1:8001")
 	r.Any("/telegram/webhook", gin.WrapH(httputil.NewSingleHostReverseProxy(telegramTarget)))
+	r.GET("/telegram/healthz", gin.WrapH(httputil.NewSingleHostReverseProxy(telegramTarget)))
+	r.GET("/telegram/diagnostics", gin.WrapH(httputil.NewSingleHostReverseProxy(telegramTarget)))
 
 	// Public legal pages, at the root rather than under /api/v1: these are
 	// URLs a person opens in a browser, and Google Play requires a reachable
