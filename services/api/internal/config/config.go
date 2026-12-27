@@ -78,8 +78,9 @@ type Config struct {
 
 	// TelegramBotToken/TelegramBotUsername enable bot-based phone registration.
 	// When present, the dedicated verification bot is the only phone OTP
-	// channel. Bot API calls are made directly from the Hugging Face backend;
-	// Telegram Gateway is not used as a silent fallback.
+	// channel. If the optional Google Apps Script relay is configured, all
+	// Bot API calls use it; otherwise the backend calls Telegram directly.
+	// Telegram Gateway is never used as a silent fallback.
 	TelegramBotToken    string
 	TelegramBotUsername string
 
