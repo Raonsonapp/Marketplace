@@ -35,6 +35,11 @@ func (r *TelegramLinkRepository) CreateChallenge(ctx context.Context, q Querier,
 	tokenSum := sha256.Sum256([]byte(token))
 	phoneSum := sha256.Sum256([]byte(phone))
 	_, err := q.Exec(ctx, `
+		WITH invalidated AS (
+			UPDATE telegram_link_challenges
+			SET consumed_at = now()
+			WHERE phone_hash = $2 AND consumed_at IS NULL
+		)
 		INSERT INTO telegram_link_challenges (token_hash, phone_hash, expires_at)
 		VALUES ($1, $2, $3)`, hex.EncodeToString(tokenSum[:]), hex.EncodeToString(phoneSum[:]), expiresAt)
 	if err != nil {
