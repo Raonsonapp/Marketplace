@@ -48,16 +48,21 @@ type LinkChallengeIssuer interface {
 // Bot API before enabling a login method that depends on it.
 // CheckTelegramBot returns a safe diagnostic for Bot API connectivity.
 // It never includes the bot token in returned errors.
-func CheckTelegramBot(token string, timeout time.Duration) error {
-	if strings.TrimSpace(token) == "" {
-		return fmt.Errorf("TELEGRAM_BOT_TOKEN is empty")
-	}
+func CheckTelegramBot(token string, timeout time.Duration, relay ...string) error {
+	if strings.TrimSpace(token) == "" { return fmt.Errorf("TELEGRAM_BOT_TOKEN is empty") }
 	client := newTelegramHTTPClient(timeout)
-	endpoint := "https://api.telegram.org/bot" + strings.TrimSpace(token) + "/getMe"
-	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
-	if err != nil {
-		return fmt.Errorf("create Telegram request: %w", err)
+	var req *http.Request
+	var err error
+	if len(relay) >= 2 && strings.TrimSpace(relay[0]) != "" && strings.TrimSpace(relay[1]) != "" {
+		payload, marshalErr := json.Marshal(map[string]any{"kind":"bot_api","method":"getMe","params":map[string]any{},"relay_secret":relay[1]})
+		if marshalErr != nil { return fmt.Errorf("marshal Telegram relay request: %w", marshalErr) }
+		req, err = http.NewRequest(http.MethodPost, relay[0], bytes.NewReader(payload))
+	} else {
+		endpoint := "https://api.telegram.org/bot" + strings.TrimSpace(token) + "/getMe"
+		req, err = http.NewRequest(http.MethodGet, endpoint, nil)
 	}
+	if err != nil { return fmt.Errorf("create Telegram request: %w", err) }
+	if req.Method == http.MethodPost { req.Header.Set("Content-Type", "application/json") }
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("network request to api.telegram.org failed: %w", err)
