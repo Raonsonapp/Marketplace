@@ -22,7 +22,8 @@
  * Deployment — see docs/TELEGRAM_RELAY_SETUP.md for the full walkthrough:
  *   1. script.google.com -> New project -> paste this file's contents.
  *   2. Project Settings (gear icon) -> Script Properties -> add
- *      RELAY_SECRET and TELEGRAM_GATEWAY_TOKEN.
+ *      RELAY_SECRET and TELEGRAM_BOT_TOKEN. TELEGRAM_GATEWAY_TOKEN is
+ *      only needed if the legacy Gateway branch is used.
  *   3. Deploy -> New deployment -> type "Web app" -> Execute as: Me ->
  *      Who has access: Anyone -> Deploy -> copy the /exec URL.
  *   4. On the backend, set TELEGRAM_GATEWAY_PROXY_URL to that URL and
@@ -77,7 +78,7 @@ function doPost(e) {
   if (body.kind === "bot_api") {
     var botToken = props.getProperty("TELEGRAM_BOT_TOKEN");
     var method = String(body.method || "");
-    var allowed = { getMe: true, getUpdates: true, sendMessage: true };
+    var allowed = { getMe: true, getUpdates: true, sendMessage: true, deleteWebhook: true };
     if (!botToken) return jsonResponse({ ok: false, description: "relay: TELEGRAM_BOT_TOKEN not configured" });
     if (!allowed[method]) return jsonResponse({ ok: false, description: "relay: Bot API method not allowed" });
 
