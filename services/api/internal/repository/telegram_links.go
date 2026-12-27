@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -11,10 +12,16 @@ import (
 // TelegramLinkRepository stores phone-to-Telegram-chat links only after
 // the user explicitly shares their own Telegram contact and the contact
 // matches the phone number entered in YouShop.
-type TelegramLinkRepository struct{}
+type TelegramLinkRepository struct { phoneHashKey []byte }
 
 // NewTelegramLinkRepository builds a TelegramLinkRepository.
-func NewTelegramLinkRepository() *TelegramLinkRepository { return &TelegramLinkRepository{} }
+func NewTelegramLinkRepository(secret string) *TelegramLinkRepository { return &TelegramLinkRepository{phoneHashKey: []byte(secret)} }
+
+func (r *TelegramLinkRepository) hashPhone(phone string) string {
+	mac := hmac.New(sha256.New, r.phoneHashKey)
+	_, _ = mac.Write([]byte(phone))
+	return hex.EncodeToString(mac.Sum(nil))
+}
 
 // ChatIDForPhone returns the linked Telegram chat ID for phone, or
 // found=false if the user hasn't completed contact confirmation.
@@ -33,7 +40,7 @@ func (r *TelegramLinkRepository) ChatIDForPhone(ctx context.Context, q Querier, 
 // is persisted; the opaque token itself travels in the Telegram deep link.
 func (r *TelegramLinkRepository) CreateChallenge(ctx context.Context, q Querier, phone, token string, expiresAt time.Time) error {
 	tokenSum := sha256.Sum256([]byte(token))
-	phoneSum := sha256.Sum256([]byte(phone))
+	phoneHash := r.hashPhone(phone)
 	_, err := q.Exec(ctx, `
 		WITH invalidated AS (
 			UPDATE telegram_link_challenges
@@ -41,7 +48,7 @@ func (r *TelegramLinkRepository) CreateChallenge(ctx context.Context, q Querier,
 			WHERE phone_hash = $2 AND consumed_at IS NULL
 		)
 		INSERT INTO telegram_link_challenges (token_hash, phone_hash, expires_at)
-		VALUES ($1, $2, $3)`, hex.EncodeToString(tokenSum[:]), hex.EncodeToString(phoneSum[:]), expiresAt)
+		VALUES ($1, $2, $3)`, hex.EncodeToString(tokenSum[:]), phoneHash, expiresAt)
 	if err != nil {
 		return fmt.Errorf("repository: create Telegram link challenge: %w", err)
 	}
@@ -74,8 +81,7 @@ func (r *TelegramLinkRepository) BeginChallenge(ctx context.Context, q Querier, 
 // shared their own contact and its E.164 phone matches the number entered in
 // the app. This prevents a user from claiming someone else's phone number.
 func (r *TelegramLinkRepository) ConfirmContact(ctx context.Context, q Querier, chatID int64, phone, username string) error {
-	phoneSum := sha256.Sum256([]byte(phone))
-	phoneHash := hex.EncodeToString(phoneSum[:])
+	phoneHash := r.hashPhone(phone)
 	var linkedPhone string
 	err := q.QueryRow(ctx, `
 		WITH challenge AS (
