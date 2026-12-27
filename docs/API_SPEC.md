@@ -150,6 +150,7 @@ POST   /cargo/:id/cancel                       -> withdraw a parcel the warehous
 Operator surface (role: admin/store_manager):
 ```
 GET    /admin/cargo                            -> queue, unfinished first; ?status= to filter
+GET    /admin/cargo/tariffs                    -> all TJ/RU tariff rows, including inactive; staff only
 PATCH  /admin/cargo/:id       { track_code?, weight_kg?, status?, note? }
                                                -> the price is always recomputed server-side as
                                                   weight x the destination's rate; there is no cost field
