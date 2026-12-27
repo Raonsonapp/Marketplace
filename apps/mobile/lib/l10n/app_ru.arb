@@ -54,7 +54,7 @@
   "authResendCode": "Отправить код повторно",
   "authResendCodeIn": "Повторная отправка через {seconds} сек.",
   "authVerify": "Подтвердить",
-  "authChangeNumber": "Изменить email",
+  "authChangeNumber": "Изменить номер телефона",
   "authLogout": "Выйти",
   "authCompleteRegTitle": "Введите email",
   "authCompleteRegSubtitle": "Последний шаг: укажите email для уведомлений и восстановления доступа",
