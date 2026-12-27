@@ -68,7 +68,7 @@ func (r *TelegramLinkRepository) BeginChallenge(ctx context.Context, q Querier, 
 		UPDATE telegram_link_challenges
 		SET chat_id = $2
 		WHERE token_hash = $1 AND consumed_at IS NULL
-		  AND expires_at > now() AND chat_id IS NULL
+		  AND expires_at > now() AND (chat_id IS NULL OR chat_id = $2)
 		RETURNING phone`, hash, chatID).Scan(&phone)
 	if isNoRows(err) {
 		return ErrNotFound
