@@ -76,10 +76,12 @@ async def lifespan(app):
 app=FastAPI(lifespan=lifespan)
 
 @app.get("/healthz")
+@app.get("/telegram/healthz")
 async def health():
     return {"ok":True,"service":"telegram-registration-python"}
 
 @app.get("/diagnostics")
+@app.get("/telegram/diagnostics")
 async def diagnostics(request: Request):
     checks = {"python": True, "database": False, "telegram_dns": False, "telegram_tcp_443": False, "telegram_tls": False, "telegram_bot_api": False}
     details = {}
