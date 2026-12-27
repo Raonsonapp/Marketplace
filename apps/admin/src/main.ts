@@ -218,7 +218,7 @@ function overviewPage(): string {
       <article class="stat-card"><div class="stat-top"><span>Супоридашуда</span><span class="stat-icon green">✓</span></div><strong>${delivered}</strong><small>Анҷом ёфтааст</small></article>
     </div>
     <section class="panel">
-      <div class="panel-heading"><div><h2>Дархостҳои охирин</h2><p class="muted">То 5 дархости охир аз навбат</p></div><button class="text-button" data-action="page" data-page="cargo">Ҳамаашро дидан →</button></div>
+      <div class="panel-heading"><div><h2>Дархостҳои навбат</h2><p class="muted">То 5 дархост аз навбати корӣ</p></div><button class="text-button" data-action="page" data-page="cargo">Ҳамаашро дидан →</button></div>
       ${recent.length ? cargoTable(recent, true) : emptyState('Ҳоло дархости карго нест', 'Пас аз сабти дархости нав он дар ин ҷо пайдо мешавад.')}
     </section>`;
 }
@@ -268,7 +268,7 @@ function tariffCard(code: string, title: string): string {
   const tariff = tariffs.find((item) => item.destination === code);
   return `
     <form class="panel tariff-card" data-form="tariff" data-destination="${code}">
-      <div class="tariff-title"><div class="country-flag">${code === 'TJ' ? '🇹🇯' : '🇷🇺'}</div><div><h2>${title}</h2><p class="muted">Самти интиқол · ${code}</p></div><span class="tariff-state ${tariff ? 'enabled' : ''}">${tariff ? 'Фаъол' : 'Танзим нашудааст'}</span></div>
+      <div class="tariff-title"><div class="country-flag">${code === 'TJ' ? '🇹🇯' : '🇷🇺'}</div><div><h2>${title}</h2><p class="muted">Самти интиқол · ${code}</p></div><span class="tariff-state ${tariff?.is_active ? 'enabled' : ''}">${tariff?.is_active ? 'Фаъол' : 'Ғайрифаъол'}</span></div>
       <div class="form-grid">
         <label>Нарх барои 1 кг (TJS)<input name="rate_per_kg" type="number" min="0" step="0.01" value="${escapeHtml(tariff?.rate_per_kg || '')}" placeholder="0.00" required /></label>
         <label>Телефони тамос<input name="contact_phone" value="${escapeHtml(tariff?.contact_phone || '')}" placeholder="+992 ..." /></label>
