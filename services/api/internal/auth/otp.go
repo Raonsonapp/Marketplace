@@ -53,11 +53,25 @@ func NewOTPManager(store OTPStore, sender otp.Sender, limiter *Limiter, ttl, res
 // limits. It returns the number of seconds the client should wait before
 // the next send is accepted.
 func (m *OTPManager) SendOTP(ctx context.Context, phone, clientIP string) (retryAfterSeconds int, err error) {
-	if allowed, retryAfter, err := m.limiter.Cooldown(ctx, "otp:cooldown:"+phone, m.resendCD); err != nil {
+	cooldownKey := "otp:cooldown:" + phone
+	if allowed, retryAfter, err := m.limiter.Cooldown(ctx, cooldownKey, m.resendCD); err != nil {
 		return 0, fmt.Errorf("otp: cooldown check: %w", err)
 	} else if !allowed {
 		return int(retryAfter.Seconds()), apperr.New(apperr.CodeOTPCooldown, map[string]any{"retry_after_seconds": int(retryAfter.Seconds())})
 	}
+	deliverySucceeded := false
+	defer func() {
+		if !deliverySucceeded {
+			// In particular, TELEGRAM_NOT_LINKED is an expected first-step
+			// response: release the cooldown so the user can retry as soon
+			// as they have pressed Start in the bot.
+			if err := m.limiter.ClearCooldown(ctx, cooldownKey); err != nil {
+				// The original delivery error is more useful to the caller;
+				// this cleanup failure is observable in server logs.
+				fmt.Printf("otp: clear failed-send cooldown: %v\\n", err)
+			}
+		}
+	}()
 
 	if allowed, retryAfter, err := m.limiter.Allow(ctx, "otp:rl:phone:"+phone, sendLimitPerPhonePerHour, time.Hour); err != nil {
 		return 0, fmt.Errorf("otp: phone rate limit: %w", err)
@@ -103,6 +117,7 @@ func (m *OTPManager) SendOTP(ctx context.Context, phone, clientIP string) (retry
 		return 0, fmt.Errorf("otp: send: %w", err)
 	}
 
+	deliverySucceeded = true
 	return int(m.resendCD.Seconds()), nil
 }
 
