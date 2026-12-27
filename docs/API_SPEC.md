@@ -42,10 +42,12 @@ point at it rather than duplicating it.
 
 ### Auth
 ```
-POST   /auth/send-otp          { email }                         -> { retry_after_seconds } — the code is
-                                                                     emailed via the Apps Script relay
-                                                                     (docs/TELEGRAM_RELAY_SETUP.md); there
-                                                                     is no SMS path.
+POST   /auth/send-phone-otp    { phone }                         -> { retry_after_seconds } — delivers to the
+                                                                     Telegram chat linked to the user's own
+                                                                     shared contact; first use returns
+                                                                     TELEGRAM_NOT_LINKED + details.deep_link.
+POST   /auth/verify-phone-otp  { phone, code }                   -> { access_token, refresh_token, user, is_new_user }
+POST   /auth/send-otp          { email }                         -> { retry_after_seconds } — optional email fallback.
 POST   /auth/verify-otp        { email, code }                   -> { access_token, refresh_token, user, is_new_user }
 POST   /auth/google            { id_token }                      -> { access_token, refresh_token, user, is_new_user }
 POST   /auth/refresh           { refresh_token }                 -> { access_token, refresh_token }
