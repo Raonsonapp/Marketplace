@@ -13,6 +13,17 @@ type SendOTPRequest struct {
 	Email string `json:"email" binding:"required"`
 }
 
+// SendPhoneOTPRequest is the body for POST /auth/send-phone-otp.
+type SendPhoneOTPRequest struct {
+	Phone string `json:"phone" binding:"required"`
+}
+
+// VerifyPhoneOTPRequest is the body for POST /auth/verify-phone-otp.
+type VerifyPhoneOTPRequest struct {
+	Phone string `json:"phone" binding:"required"`
+	Code  string `json:"code" binding:"required"`
+}
+
 // SendOTPResponse is the response for POST /auth/send-otp.
 type SendOTPResponse struct {
 	RetryAfterSeconds int `json:"retry_after_seconds"`
