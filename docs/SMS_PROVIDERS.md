@@ -11,40 +11,54 @@ the server log instead of sent anywhere. This is what runs when none of the
 options below is configured. Good for local development and CI; not for
 real users.
 
-## 2. Telegram bot — recommended if you already made one
+## 2. Telegram verification bot — YouShop phone registration
 
-If you already have a bot from [@BotFather](https://t.me/BotFather) (no
-separate business signup, unlike Telegram Gateway below), this delivers OTP
-codes as a message from that bot.
+A regular BotFather bot can message a person only after they have opened
+the bot. YouShop uses a phone-ownership check before storing that chat link.
 
-**The catch:** a plain bot can only message a user who has already opened a
-chat with it — there's no API to message an arbitrary phone number cold.
-So the first time a phone number is used, the flow is:
+The flow is:
 
-1. The mobile app calls `send-otp` as usual.
-2. The backend doesn't yet know which Telegram chat that phone belongs to,
-   so it returns `TELEGRAM_NOT_LINKED` with a `deep_link` in the error's
-   `details` — `https://t.me/<bot_username>?start=<phone, base64url>`.
-3. The app opens that link, the user presses **Start** in Telegram.
-4. `internal/pkg/telegrambot.Poller` (started automatically in
-   `cmd/server/main.go` whenever `TELEGRAM_BOT_TOKEN` is set, long-polling
-   `getUpdates` — no public webhook needed) records that phone→chat link
-   and replies confirming it in the bot chat.
-5. The app retries `send-otp`; this time the backend knows the chat and
-   `otp.TelegramBotSender` (`internal/pkg/otp/telegrambot.go`) sends the
-   code as a normal bot message. Every OTP after that for the same phone
-   number delivers immediately — the Start step is one-time per phone.
+1. The app sends `POST /auth/send-phone-otp` with the phone in E.164 format
+   (for example `+992901234567`).
+2. If the number is not linked yet, the API returns
+   `TELEGRAM_NOT_LINKED` with a short-lived `details.deep_link`. The link
+   contains a random, one-time opaque token — never the phone number.
+3. The app opens the link. The user presses **Start** in Telegram.
+4. The bot asks the user to press **Share my phone number**. The backend
+   accepts the contact only when Telegram's `contact.user_id` matches the
+   sender's Telegram user ID and the shared phone exactly matches the number
+   entered in YouShop.
+5. The challenge expires after 10 minutes and can be consumed once. Only
+   then is the phone-to-chat mapping saved. The user returns to YouShop and
+   retries **Get code**; the backend sends the 6-digit OTP to that chat.
+6. On `POST /auth/verify-phone-otp`, the backend checks the code, creates
+   the customer account if needed, and issues the normal access/refresh
+   session tokens.
+
+This contact-sharing check is important: simply typing another person's
+phone number or opening a forwarded deep link must not let someone claim
+that number.
 
 Setup:
-1. You already have a bot token from BotFather (`123456:ABC-...`) and its
-   `@username`.
-2. Set `TELEGRAM_BOT_TOKEN` (the token) and `TELEGRAM_BOT_USERNAME` (the
-   username, with or without the `@`) in the backend's environment.
-3. Redeploy. The server log should show
-   `otp: delivering codes via Telegram bot @<username>` on boot.
 
-`TELEGRAM_BOT_TOKEN` takes priority over `TELEGRAM_GATEWAY_TOKEN` below when
-both are set.
+1. Create the bot with [@BotFather](https://t.me/BotFather), then copy its
+   **HTTP API token**. Do not publish or share the token.
+2. Set these backend environment secrets:
+   - `TELEGRAM_BOT_TOKEN` — the token from BotFather.
+   - `TELEGRAM_BOT_USERNAME` — `VERIFICATIONYOUSHOPBOT` (without the
+     leading `@`).
+3. Redeploy. At startup, the API checks Telegram's `getMe` endpoint and
+   starts a long-polling `getUpdates` worker. No public webhook is needed.
+   The log should say `otp: Telegram verification bot enabled`.
+4. If the host cannot reach `api.telegram.org`, the bot path is not enabled;
+   a configured email relay is used as a fallback. Otherwise the server
+   stays in development console-OTP mode. Do not use console delivery for
+   real users.
+
+Keep the bot token in Hugging Face Space / Render Secrets, never in source
+code, Flutter assets, or GitHub commits. Only one running backend instance
+should poll this bot token at a time; remove any previously configured
+Telegram webhook before using long polling.
 
 ## 3. Telegram Gateway — no linking step, needs a separate signup
 
