@@ -96,9 +96,9 @@ func run() error {
 	var phoneSender otp.Sender = otp.NewConsoleSender()
 	botConfigured := cfg.TelegramBotToken != "" && cfg.TelegramBotUsername != ""
 	if botConfigured {
-		botCheckErr := otp.CheckTelegramBot(cfg.TelegramBotToken, 40*time.Second)
+		botCheckErr := otp.CheckTelegramBot(cfg.TelegramBotToken, 40*time.Second, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
 		if botCheckErr == nil {
-			poller := telegrambot.NewPoller(cfg.TelegramBotToken, telegramLinkStore)
+			poller := telegrambot.NewPoller(cfg.TelegramBotToken, telegramLinkStore, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
 			// A bot previously configured for webhook delivery cannot receive
 			// getUpdates until the webhook is removed. Do this before starting
 			// the single long-polling consumer.
@@ -111,9 +111,13 @@ func run() error {
 				}
 			} else {
 				webhookCancel()
-				phoneSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore)
+				phoneSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
 				go poller.Run(ctx)
-				log.Printf("otp: verification bot enabled directly via Telegram Bot API with long polling (@%s)", cfg.TelegramBotUsername)
+				if cfg.TelegramGatewayProxyURL != "" && cfg.TelegramGatewayProxySecret != "" {
+					log.Printf("otp: verification bot enabled through Google Apps Script relay with long polling (@%s)", cfg.TelegramBotUsername)
+				} else {
+					log.Printf("otp: verification bot enabled directly via Telegram Bot API with long polling (@%s)", cfg.TelegramBotUsername)
+				}
 			}
 		} else {
 			log.Printf("otp: Telegram Bot API check failed; phone OTP is disabled: %v", botCheckErr)
