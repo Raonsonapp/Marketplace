@@ -16,6 +16,23 @@ import (
 	"tajikshop/api/internal/pkg/apperr"
 )
 
+// newTelegramHTTPClient uses explicit connection and TLS timeouts for Telegram Bot API calls.
+// Kept in package otp because Go package-private helpers cannot be shared across packages.
+func newTelegramHTTPClient(timeout time.Duration) *http.Client {
+	transport := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   30 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		TLSHandshakeTimeout:   60 * time.Second,
+		ResponseHeaderTimeout: 40 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		ForceAttemptHTTP2:     true,
+	}
+	return &http.Client{Timeout: timeout, Transport: transport}
+}
+
 // ChatIDLookup resolves a phone number to the Telegram chat that confirmed it.
 type ChatIDLookup interface {
 	ChatIDForPhone(ctx context.Context, phone string) (chatID int64, found bool, err error)
