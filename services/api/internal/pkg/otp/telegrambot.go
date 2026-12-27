@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net"
 	"strings"
 	"time"
 
@@ -34,7 +35,7 @@ func CheckTelegramBot(token string, timeout time.Duration) error {
 	if strings.TrimSpace(token) == "" {
 		return fmt.Errorf("TELEGRAM_BOT_TOKEN is empty")
 	}
-	client := &http.Client{Timeout: timeout}
+	client := newTelegramHTTPClient(timeout)
 	endpoint := "https://api.telegram.org/bot" + strings.TrimSpace(token) + "/getMe"
 	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -86,7 +87,7 @@ type TelegramBotSender struct {
 func NewTelegramBotSender(token, botUsername string, lookup ChatIDLookup, challenges LinkChallengeIssuer, relay ...string) *TelegramBotSender {
 	s := &TelegramBotSender{
 		token: token, botUsername: botUsername, lookup: lookup, challenges: challenges,
-		httpClient: &http.Client{Timeout: 40 * time.Second},
+		httpClient: newTelegramHTTPClient(60 * time.Second),
 		baseURL: "https://api.telegram.org",
 	}
 	if len(relay) >= 2 { s.relayURL, s.relaySecret = relay[0], relay[1] }
