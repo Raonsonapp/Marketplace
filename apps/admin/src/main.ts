@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import './style.css';
 
 type Staff = { id: string; full_name?: string; email?: string; role: string };
@@ -8,7 +9,7 @@ type Cargo = {
 };
 type Tariff = {
   destination: string; rate_per_kg: string; warehouse_address: string;
-  contact_phone: string; estimated_days_min?: number; estimated_days_max?: number;
+  contact_phone: string; estimated_days_min?: number; estimated_days_max?: number; is_active: boolean;
 };
 type ApiError = { error?: { message?: string; code?: string } };
 
@@ -275,7 +276,7 @@ function tariffCard(code: string, title: string): string {
         <label>Муҳлати ҳадди ақал (рӯз)<input name="estimated_days_min" type="number" min="1" value="${tariff?.estimated_days_min ?? ''}" placeholder="10" /></label>
         <label>Муҳлати ҳадди аксар (рӯз)<input name="estimated_days_max" type="number" min="1" value="${tariff?.estimated_days_max ?? ''}" placeholder="20" /></label>
       </div>
-      <label class="toggle-row"><span><b>Фаъол кардани ин самт</b><small>Танҳо баъди пур кардани нарх ва суроға фаъол кунед.</small></span><input name="is_active" type="checkbox" ${tariff ? 'checked' : ''} /></label>
+      <label class="toggle-row"><span><b>Фаъол кардани ин самт</b><small>Танҳо баъди пур кардани нарх ва суроға фаъол кунед.</small></span><input name="is_active" type="checkbox"  ${tariff?.is_active ? 'checked' : ''} /></label>
       <div class="panel-actions"><button class="btn btn-primary" type="submit">Захира кардани тариф <span>→</span></button></div>
     </form>`;
 }
@@ -304,7 +305,7 @@ function render(): void {
 async function loadData(): Promise<void> {
   const [cargoResult, tariffResult] = await Promise.all([
     api<Cargo[]>('/admin/cargo?limit=100&offset=0'),
-    api<Tariff[]>('/cargo/tariffs'),
+    api<Tariff[]>('/admin/cargo/tariffs'),
   ]);
   cargoRows = Array.isArray(cargoResult) ? cargoResult : [];
   tariffs = Array.isArray(tariffResult) ? tariffResult : [];
@@ -343,7 +344,7 @@ root.addEventListener('submit', async (event) => {
       notice = 'Рамзи тасдиқ фиристода шуд.'; noticeKind = 'success';
       render();
     } catch (error) { notice = error instanceof Error ? error.message : 'Хатои воридшавӣ'; noticeKind = 'error'; render(); }
-    finally { busy = false; }
+    finally { busy = false; render(); }
     return;
   }
   if (form.id === 'otp-form') {
@@ -359,7 +360,7 @@ root.addEventListener('submit', async (event) => {
       sessionStorage.removeItem('youshop_admin_otp_email');
       await boot();
     } catch (error) { notice = error instanceof Error ? error.message : 'Рамз нодуруст аст'; noticeKind = 'error'; render(); }
-    finally { busy = false; }
+    finally { busy = false; render(); }
     return;
   }
   if (form.dataset.form === 'tariff') {
