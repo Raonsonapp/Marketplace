@@ -145,6 +145,7 @@ func NewRouter(h httpapi.Handlers, tokenMgr *auth.TokenManager, limiter *auth.Li
 		admin := v1.Group("", requireAuth, middleware.RequireRole("admin", "store_manager"))
 		{
 			admin.GET("/admin/cargo", h.Cargo.AdminList)
+		admin.GET("/admin/cargo/tariffs", h.Cargo.AdminTariffs)
 			admin.PATCH("/admin/cargo/:id", h.Cargo.AdminUpdate)
 			admin.PUT("/admin/cargo/tariffs/:destination", h.Cargo.AdminUpsertTariff)
 		}
