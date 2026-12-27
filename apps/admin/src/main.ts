@@ -68,20 +68,28 @@ async function rawRequest(path: string, init: RequestInit = {}, token = getToken
   headers.set('Accept-Language', 'tj');
   return fetch(`${API}${path}`, { ...init, headers });
 }
-async function refreshSession(): Promise<boolean> {
-  const refreshToken = getToken(REFRESH_KEY);
-  if (!refreshToken) return false;
-  try {
-    const response = await rawRequest('/auth/refresh', {
-      method: 'POST', body: JSON.stringify({ refresh_token: refreshToken }),
-    }, '');
-    if (!response.ok) return false;
-    const result = unwrap<{ access_token: string; refresh_token: string }>(await response.json());
-    if (!result.access_token || !result.refresh_token) return false;
-    sessionStorage.setItem(ACCESS_KEY, result.access_token);
-    sessionStorage.setItem(REFRESH_KEY, result.refresh_token);
-    return true;
-  } catch { return false; }
+let refreshInFlight: Promise<boolean> | null = null;
+
+function refreshSession(): Promise<boolean> {
+  // Refresh tokens rotate on use. Parallel 401 responses must share one
+  // refresh request or one request can invalidate the other's token.
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async (): Promise<boolean> => {
+    const refreshToken = getToken(REFRESH_KEY);
+    if (!refreshToken) return false;
+    try {
+      const response = await rawRequest('/auth/refresh', {
+        method: 'POST', body: JSON.stringify({ refresh_token: refreshToken }),
+      }, '');
+      if (!response.ok) return false;
+      const result = unwrap<{ access_token: string; refresh_token: string }>(await response.json());
+      if (!result.access_token || !result.refresh_token) return false;
+      sessionStorage.setItem(ACCESS_KEY, result.access_token);
+      sessionStorage.setItem(REFRESH_KEY, result.refresh_token);
+      return true;
+    } catch { return false; }
+  })().finally(() => { refreshInFlight = null; });
+  return refreshInFlight;
 }
 async function api<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
   let response: Response;
