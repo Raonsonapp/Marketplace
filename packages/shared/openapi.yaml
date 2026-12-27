@@ -213,6 +213,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/Error" }
+        "503":
+          description: No phone OTP delivery provider is configured or reachable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /auth/verify-phone-otp:
     post:
