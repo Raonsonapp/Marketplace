@@ -3,6 +3,7 @@
 CREATE TABLE telegram_link_challenges (
     token_hash  char(64) PRIMARY KEY,
     phone       varchar(20) NOT NULL,
+    chat_id     bigint,
     expires_at  timestamptz NOT NULL,
     consumed_at timestamptz,
     created_at  timestamptz NOT NULL DEFAULT now()
