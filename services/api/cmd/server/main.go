@@ -64,7 +64,7 @@ func run() error {
 	userRepo := repository.NewUserRepository()
 	sessionRepo := repository.NewSessionRepository()
 	otpRepo := repository.NewOTPRepository()
-	telegramLinkRepo := repository.NewTelegramLinkRepository()
+	telegramLinkRepo := repository.NewTelegramLinkRepository(cfg.JWTSecret)
 	telegramLinkStore := repository.NewTelegramLinkLookupAdapter(telegramLinkRepo, pool)
 	addressRepo := repository.NewAddressRepository()
 	storeRepo := repository.NewStoreRepository()
