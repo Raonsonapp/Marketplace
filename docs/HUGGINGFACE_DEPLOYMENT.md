@@ -119,7 +119,8 @@ endpoint just returns `UPLOADS_NOT_CONFIGURED` until it's set up.
      fallback)
    - `JWT_SECRET` — a long random string (`openssl rand -base64 48`)
    - `TELEGRAM_BOT_TOKEN` + `TELEGRAM_BOT_USERNAME` if you already have a
-     Telegram bot (fastest to set up), or `TELEGRAM_GATEWAY_TOKEN` if you'd
+     Telegram bot (for YouShop, set the username to `VERIFICATIONYOUSHOPBOT`,
+     without `@`; the token must be stored as a secret), or `TELEGRAM_GATEWAY_TOKEN` if you'd
      rather apply for Telegram Gateway instead (no bot-linking step for
      users, but a separate signup) — see `docs/SMS_PROVIDERS.md` for the
      trade-off. `TELEGRAM_BOT_TOKEN` wins if both are set. Either is
