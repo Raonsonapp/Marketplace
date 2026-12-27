@@ -64,6 +64,8 @@ func run() error {
 	userRepo := repository.NewUserRepository()
 	sessionRepo := repository.NewSessionRepository()
 	otpRepo := repository.NewOTPRepository()
+	telegramLinkRepo := repository.NewTelegramLinkRepository()
+	telegramLinkStore := repository.NewTelegramLinkLookupAdapter(telegramLinkRepo, pool)
 	addressRepo := repository.NewAddressRepository()
 	storeRepo := repository.NewStoreRepository()
 	categoryRepo := repository.NewCategoryRepository()
@@ -87,18 +89,26 @@ func run() error {
 	tokenMgr := auth.NewTokenManager(cfg.JWTSecret, cfg.AccessTTL)
 	limiter := auth.NewLimiter(rdb)
 
-	// Login is email-based: the OTP code is mailed to the address the user
-	// signs in with (docs/SMS_PROVIDERS.md). Delivery goes through the same
-	// Google Apps Script relay as the owner alerts, because this host can
-	// reach Google's network but not Telegram's — and cloud hosts generally
-	// block outbound SMTP, so a direct mail send is not an option either.
-	// With no relay configured, codes are logged to the console (local dev).
+	// Phone registration uses the owner's verification bot. The app first
+	// opens a one-time, phone-bound deep link; after /start the poller records
+	// the Telegram chat, and the user requests the OTP again. Never log codes
+	// or put phone numbers in Telegram start payloads.
 	var otpSender otp.Sender = otp.NewConsoleSender()
-	if cfg.TelegramGatewayProxyURL != "" {
-		otpSender = otp.NewEmailSender(cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret, "YouShop")
-		log.Printf("otp: emailing codes via the Apps Script relay (%s)", cfg.TelegramGatewayProxyURL)
+	if cfg.TelegramBotToken != "" && cfg.TelegramBotUsername != "" {
+		if otp.TelegramBotReachable(cfg.TelegramBotToken, 5*time.Second) {
+			otpSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore)
+			poller := telegrambot.NewPoller(cfg.TelegramBotToken, telegramLinkStore)
+			go poller.Run(ctx)
+			log.Printf("otp: Telegram verification bot enabled (@%s)", cfg.TelegramBotUsername)
+		} else {
+			log.Printf("otp: Telegram Bot API is unreachable from this host; falling back to configured email relay or console")
+		}
 	} else {
-		log.Printf("otp: no email relay configured (TELEGRAM_GATEWAY_PROXY_URL), logging OTP codes to console (dev mode)")
+		log.Printf("otp: TELEGRAM_BOT_TOKEN or TELEGRAM_BOT_USERNAME missing; Telegram phone verification disabled")
+	}
+	if _, isConsole := otpSender.(*otp.ConsoleSender); isConsole && cfg.TelegramGatewayProxyURL != "" {
+		otpSender = otp.NewEmailSender(cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret, "YouShop")
+		log.Printf("otp: email fallback enabled through the configured Apps Script relay")
 	}
 	otpMgr := auth.NewOTPManager(
 		repository.NewOTPStoreAdapter(otpRepo, pool), otpSender, limiter,
