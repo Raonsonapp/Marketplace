@@ -1,4 +1,5 @@
 import asyncio
+import socket, ssl
 import hashlib, hmac, logging, os, re
 from contextlib import asynccontextmanager, suppress
 import asyncpg, httpx
@@ -77,6 +78,60 @@ app=FastAPI(lifespan=lifespan)
 @app.get("/healthz")
 async def health():
     return {"ok":True,"service":"telegram-registration-python"}
+
+@app.get("/diagnostics")
+async def diagnostics(request: Request):
+    checks = {"python": True, "database": False, "telegram_dns": False, "telegram_tcp_443": False, "telegram_tls": False, "telegram_bot_api": False}
+    details = {}
+    try:
+        async with request.app.state.db.acquire() as conn:
+            checks["database"] = await asyncio.wait_for(conn.fetchval("SELECT 1") == 1, timeout=4)
+    except Exception as exc:
+        details["database_error"] = type(exc).__name__
+    try:
+        addresses = await asyncio.wait_for(
+            asyncio.get_running_loop().getaddrinfo("api.telegram.org", 443, type=socket.SOCK_STREAM),
+            timeout=5,
+        )
+        checks["telegram_dns"] = bool(addresses)
+    except Exception as exc:
+        details["dns_error"] = type(exc).__name__
+    writer = None
+    try:
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection("api.telegram.org", 443), timeout=6
+        )
+        checks["telegram_tcp_443"] = True
+        writer.close()
+        await writer.wait_closed()
+        writer = None
+    except Exception as exc:
+        details["tcp_error"] = type(exc).__name__
+    try:
+        context = ssl.create_default_context()
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection("api.telegram.org", 443, ssl=context, server_hostname="api.telegram.org"),
+            timeout=8,
+        )
+        checks["telegram_tls"] = True
+        writer.close()
+        await writer.wait_closed()
+        writer = None
+    except Exception as exc:
+        details["tls_error"] = type(exc).__name__
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8, connect=5)) as client:
+            response = await client.get(f"{API}/getMe")
+            payload = response.json()
+            checks["telegram_bot_api"] = response.is_success and payload.get("ok") is True
+            details["telegram_http_status"] = response.status_code
+            if not checks["telegram_bot_api"]:
+                details["telegram_api_error"] = payload.get("description", "Telegram API returned an error")
+    except Exception as exc:
+        details["telegram_api_error"] = type(exc).__name__
+    checks["ready"] = checks["python"] and checks["database"] and checks["telegram_bot_api"]
+    return {"checks": checks, "details": details}
+
 
 @app.post("/telegram/webhook")
 async def webhook(request:Request,x_telegram_bot_api_secret_token:str=Header(default="")):
