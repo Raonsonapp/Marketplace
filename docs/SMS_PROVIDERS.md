@@ -93,7 +93,7 @@ app can offer either as a sign-in option.
 ## Recommendation
 
 For the YouShop phone-registration flow, use `@VERIFICATIONYOUSHOPBOT`
-through the Google Apps Script relay. Telegram Gateway is a separate legacy
+directly from the Hugging Face backend. Telegram Gateway is a separate legacy
 delivery option and is not used when the verification bot credentials are
 configured. Firebase Phone Auth remains an optional alternative only if the
 project intentionally enables that separate flow.
