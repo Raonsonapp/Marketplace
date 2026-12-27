@@ -10,10 +10,26 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net"
 	"regexp"
 	"strings"
 	"time"
 )
+
+func newTelegramHTTPClient(timeout time.Duration) *http.Client {
+	transport := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   30 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		TLSHandshakeTimeout:   60 * time.Second,
+		ResponseHeaderTimeout: 40 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		ForceAttemptHTTP2:     true,
+	}
+	return &http.Client{Timeout: timeout, Transport: transport}
+}
 
 type LinkStore interface {
 	BeginLinkChallenge(ctx context.Context, token string, chatID int64) error
@@ -32,7 +48,7 @@ type Poller struct {
 func NewPoller(token string, store LinkStore, relay ...string) *Poller {
 	p := &Poller{
 		token: token, store: store,
-		httpClient: &http.Client{Timeout: 45 * time.Second},
+		httpClient: newTelegramHTTPClient(70 * time.Second),
 		baseURL: "https://api.telegram.org",
 	}
 	if len(relay) >= 2 { p.relayURL, p.relaySecret = relay[0], relay[1] }
