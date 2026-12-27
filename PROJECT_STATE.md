@@ -5,7 +5,7 @@ Update this file whenever a phase/feature status changes.
 
 ## Current phase
 
-**Phases 1–3 and 5 complete and verified**; Phase 5 (promotions, reviews,
+**Phases 1–3 and 5 complete and verified; Phase 6 in progress**. Phase 5 (promotions, reviews,
 notifications, support chat) landed on both backend and mobile and is
 merged to `main`. Android Release Build CI is now green end-to-end and has
 produced a real, installable APK/AAB (`.github/workflows/android-release.yml`,
@@ -216,6 +216,10 @@ Phase 9 (real signing key + Play submission).
       Workflow now also triggers on push to `main` and `workflow_dispatch`,
       not only on `v*` tags. See `docs/DEPLOYMENT.md`.
 
+## In progress
+
+- [~] Phase 6 — Admin web console: cargo operations and tariff editor implemented in `apps/admin`; backend adds staff-only `GET /api/v1/admin/cargo/tariffs` so inactive tariffs remain editable. `apps/admin` uses the existing Deep Forest / Emerald brand palette without changing the Flutter UI. Build validation is added in `.github/workflows/admin-ci.yml`.
+
 ## Not started
 
 - [ ] Phase 4 — Run the mobile app against the live backend
@@ -223,7 +227,7 @@ Phase 9 (real signing key + Play submission).
       slice end-to-end; currently wired in code on both sides but never
       exercised together live in this sandbox (no Android/emulator
       environment here — see PROJECT_STATE known issues)
-- [ ] Phase 6 — Admin web panel (`apps/admin`)
+- [~] Phase 6 — Admin web panel (`apps/admin`): initial staff console added for cargo queue and TJ/RU tariff management; uses email OTP, role verification (`admin`/`store_manager`), session-scoped tokens, and server-side RBAC. Remaining admin modules (orders, products, sellers, reviews, promotions, support, analytics) require dedicated API endpoints and are not yet implemented.
 - [ ] Phase 7 — Test suites (unit/widget/API) incl. the required edge cases
       (out-of-stock, price-changed cart, invalid/expired promo, double order
       submission, network timeout, unauthorized/expired token, duplicate
