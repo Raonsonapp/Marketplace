@@ -89,27 +89,36 @@ func run() error {
 	tokenMgr := auth.NewTokenManager(cfg.JWTSecret, cfg.AccessTTL)
 	limiter := auth.NewLimiter(rdb)
 
-	// Phone registration uses the owner's verification bot. The app first
-	// opens a one-time, phone-bound deep link; after /start the poller records
-	// the Telegram chat, and the user requests the OTP again. Never log codes
-	// or put phone numbers in Telegram start payloads.
-	var otpSender otp.Sender = otp.NewConsoleSender()
+	// Phone and email OTP delivery are routed independently. Phone codes
+	// go through the verification bot (or Telegram Gateway); email remains
+	// an optional fallback channel for legacy email accounts.
+	var phoneSender otp.Sender = otp.NewConsoleSender()
 	if cfg.TelegramBotToken != "" && cfg.TelegramBotUsername != "" {
 		if otp.TelegramBotReachable(cfg.TelegramBotToken, 5*time.Second) {
-			otpSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore)
+			phoneSender = otp.NewTelegramBotSender(cfg.TelegramBotToken, cfg.TelegramBotUsername, telegramLinkStore, telegramLinkStore)
 			poller := telegrambot.NewPoller(cfg.TelegramBotToken, telegramLinkStore)
 			go poller.Run(ctx)
 			log.Printf("otp: Telegram verification bot enabled (@%s)", cfg.TelegramBotUsername)
 		} else {
-			log.Printf("otp: Telegram Bot API is unreachable from this host; falling back to configured email relay or console")
+			log.Printf("otp: Telegram Bot API is unreachable from this host")
 		}
-	} else {
-		log.Printf("otp: TELEGRAM_BOT_TOKEN or TELEGRAM_BOT_USERNAME missing; Telegram phone verification disabled")
 	}
-	if _, isConsole := otpSender.(*otp.ConsoleSender); isConsole && cfg.TelegramGatewayProxyURL != "" {
-		otpSender = otp.NewEmailSender(cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret, "YouShop")
-		log.Printf("otp: email fallback enabled through the configured Apps Script relay")
+	if _, usingConsole := phoneSender.(*otp.ConsoleSender); usingConsole {
+		if cfg.TelegramGatewayToken != "" {
+			phoneSender = otp.NewTelegramGatewaySender(cfg.TelegramGatewayToken, cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret)
+			log.Printf("otp: Telegram Gateway phone delivery enabled")
+		} else if cfg.Env == "production" {
+			phoneSender = otp.NewUnavailableSender()
+			log.Printf("otp: no reachable phone delivery provider; phone OTP will return OTP_DELIVERY_UNAVAILABLE")
+		}
 	}
+
+	var emailSender otp.Sender = otp.NewConsoleSender()
+	if cfg.TelegramGatewayProxyURL != "" {
+		emailSender = otp.NewEmailSender(cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret, "YouShop")
+		log.Printf("otp: email delivery enabled through the Apps Script relay")
+	}
+	otpSender := otp.NewRoutingSender(phoneSender, emailSender)
 	otpMgr := auth.NewOTPManager(
 		repository.NewOTPStoreAdapter(otpRepo, pool), otpSender, limiter,
 		cfg.OTPTTL, cfg.OTPResendCD, cfg.BcryptCost,
