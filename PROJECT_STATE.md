@@ -218,7 +218,7 @@ Phase 9 (real signing key + Play submission).
 
 ## In progress
 
-- [~] Phase 6 — Admin web console: cargo operations and tariff editor implemented in `apps/admin`; backend adds staff-only `GET /api/v1/admin/cargo/tariffs` so inactive tariffs remain editable. `apps/admin` uses the existing Deep Forest / Emerald brand palette without changing the Flutter UI. Build validation is added in `.github/workflows/admin-ci.yml`.
+- [~] Phase 6 — Admin web console + phone registration: `apps/admin` has the initial cargo queue and TJ/RU tariff editor, with staff-only APIs and a responsive Deep Forest / Emerald design. Mobile sign-in now uses phone OTP through `@VERIFICATIONYOUSHOPBOT`; backend has `/auth/send-phone-otp` and `/auth/verify-phone-otp`, one-time Telegram link challenges, contact ownership verification, OTP routing, and expiry cleanup. Existing Flutter theme and shopping screens are preserved. Admin, mobile, and backend CI are required before merge.
 
 ## Not started
 
@@ -236,10 +236,7 @@ Phase 9 (real signing key + Play submission).
 
 ## Known issues / open decisions
 
-- SMS delivery: three paths now exist — console-log OTP (no setup, dev
-  default), Telegram Gateway (recommended: free, no billing account,
-  strong in Tajikistan/CIS), and Firebase Phone Auth (real SMS but needs a
-  Google Cloud Blaze billing account). See `docs/SMS_PROVIDERS.md`.
+- Phone OTP: `@VERIFICATIONYOUSHOPBOT` must be configured with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME=VERIFICATIONYOUSHOPBOT` in the API host's Secrets. The bot must be reachable from the host and only links a number after the user shares their own Telegram contact; a 10-minute one-time challenge prevents arbitrary number claims. Telegram Gateway is a fallback when configured. Production does not log phone OTP codes. See `docs/SMS_PROVIDERS.md`.
 - Real online payment provider not yet selected — `payment.Provider`
   interface has only `cash_on_delivery` implemented, as required.
 - Map provider: backend delivery-zone checks still use raw lat/lng +
