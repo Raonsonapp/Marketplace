@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"tajikshop/api/internal/pkg/apperr"
 )
@@ -20,20 +22,42 @@ func (f *fakeChatIDLookup) ChatIDForPhone(context.Context, string) (int64, bool,
 	return f.chatID, f.found, f.err
 }
 
-func TestTelegramBotSender_NotLinked(t *testing.T) {
-	sender := NewTelegramBotSender("test-token", "YouShopBot", &fakeChatIDLookup{found: false})
+type fakeLinkChallengeIssuer struct {
+	phone string
+	token string
+	expiry time.Time
+}
+
+func (f *fakeLinkChallengeIssuer) CreateLinkChallenge(_ context.Context, phone, token string, expiry time.Time) error {
+	f.phone, f.token, f.expiry = phone, token, expiry
+	return nil
+}
+
+func TestTelegramBotSender_NotLinkedUsesOpaqueSingleUseChallenge(t *testing.T) {
+	challenges := &fakeLinkChallengeIssuer{}
+	sender := NewTelegramBotSender("test-token", "VERIFICATIONYOUSHOPBOT",
+		&fakeChatIDLookup{found: false}, challenges)
 
 	err := sender.Send(context.Background(), "+992901234567", "042817")
 	if err == nil {
-		t.Fatalf("expected an error when the phone has no linked chat")
+		t.Fatal("expected an error when the phone has no linked chat")
 	}
 	ae, ok := apperr.As(err)
 	if !ok || ae.Code != apperr.CodeTelegramNotLinked {
 		t.Fatalf("expected CodeTelegramNotLinked, got %v", err)
 	}
-	wantLink := "https://t.me/YouShopBot?start=" + EncodeStartPayload("+992901234567")
-	if got := ae.Details["deep_link"]; got != wantLink {
-		t.Errorf("deep_link = %v, want %v", got, wantLink)
+	link, ok := ae.Details["deep_link"].(string)
+	if !ok || !strings.HasPrefix(link, "https://t.me/VERIFICATIONYOUSHOPBOT?start=") {
+		t.Fatalf("unexpected deep link: %v", ae.Details["deep_link"])
+	}
+	if strings.Contains(link, "+992") || challenges.phone != "+992901234567" {
+		t.Fatal("phone number must not be exposed in the Telegram start payload")
+	}
+	if len(challenges.token) < 32 || len(challenges.token) > 64 {
+		t.Fatalf("challenge token length = %d, want Telegram-safe opaque token", len(challenges.token))
+	}
+	if !challenges.expiry.After(time.Now()) {
+		t.Fatal("challenge must expire in the future")
 	}
 }
 
@@ -50,22 +74,10 @@ func TestTelegramBotSender_Linked(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	sender := NewTelegramBotSender("test-token", "YouShopBot", &fakeChatIDLookup{chatID: 12345, found: true})
+	sender := NewTelegramBotSender("test-token", "VERIFICATIONYOUSHOPBOT",
+		&fakeChatIDLookup{chatID: 12345, found: true}, &fakeLinkChallengeIssuer{})
 	sender.baseURL = srv.URL
-
 	if err := sender.Send(context.Background(), "+992901234567", "042817"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestStartPayloadRoundTrip(t *testing.T) {
-	phone := "+992901234567"
-	payload := EncodeStartPayload(phone)
-	got, err := DecodePhoneFromStartPayload(payload)
-	if err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if got != phone {
-		t.Errorf("round-trip = %q, want %q", got, phone)
 	}
 }
