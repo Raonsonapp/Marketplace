@@ -96,7 +96,8 @@ func run() error {
 	var phoneSender otp.Sender = otp.NewConsoleSender()
 	botConfigured := cfg.TelegramBotToken != "" && cfg.TelegramBotUsername != ""
 	if botConfigured {
-		if otp.TelegramBotReachable(cfg.TelegramBotToken, 40*time.Second) {
+		botCheckErr := otp.CheckTelegramBot(cfg.TelegramBotToken, 40*time.Second)
+		if botCheckErr == nil {
 			poller := telegrambot.NewPoller(cfg.TelegramBotToken, telegramLinkStore)
 			// A bot previously configured for webhook delivery cannot receive
 			// getUpdates until the webhook is removed. Do this before starting
@@ -115,7 +116,7 @@ func run() error {
 				log.Printf("otp: verification bot enabled directly via Telegram Bot API with long polling (@%s)", cfg.TelegramBotUsername)
 			}
 		} else {
-			log.Printf("otp: verification bot is configured but direct Telegram Bot API getMe check failed; phone OTP is disabled")
+			log.Printf("otp: Telegram Bot API check failed; phone OTP is disabled: %v", botCheckErr)
 			if cfg.Env == "production" { phoneSender = otp.NewUnavailableSender() }
 		}
 	} else if cfg.TelegramGatewayToken != "" {
