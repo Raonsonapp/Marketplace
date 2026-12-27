@@ -114,7 +114,7 @@ func (p *Poller) getUpdates(ctx context.Context, offset int64) ([]telegramUpdate
 	return parsed.Result, nil
 }
 
-var supportedPhone = regexp.MustCompile(`^\\+992\\d{9}$|^\\+7\\d{10}$`)
+var supportedPhone = regexp.MustCompile(`^\+992\d{9}$|^\+7\d{10}$`)
 
 func normalizeContactPhone(raw string) (string, bool) {
 	phone := strings.NewReplacer(" ", "", "-", "", "(", "", ")", "").Replace(strings.TrimSpace(raw))
