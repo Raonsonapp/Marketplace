@@ -63,9 +63,17 @@ func TestPollerStartBeginsChallengeAndRequestsContact(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected contact keyboard, got %#v", *sent)
 	}
-	keyboard, ok := markup["keyboard"].([][]map[string]any)
-	if !ok || keyboard[0][0]["request_contact"] != true {
+	keyboard, ok := markup["keyboard"].([]any)
+	if !ok || len(keyboard) == 0 {
 		t.Fatalf("expected request_contact keyboard, got %#v", markup)
+	}
+	row, ok := keyboard[0].([]any)
+	if !ok || len(row) == 0 {
+		t.Fatalf("expected contact keyboard row, got %#v", keyboard)
+	}
+	button, ok := row[0].(map[string]any)
+	if !ok || button["request_contact"] != true {
+		t.Fatalf("expected request_contact button, got %#v", row)
 	}
 }
 
