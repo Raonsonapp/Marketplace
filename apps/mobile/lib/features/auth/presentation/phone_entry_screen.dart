@@ -71,11 +71,12 @@ class _PhoneEntryScreenState extends ConsumerState<PhoneEntryScreen> {
       if (mounted) context.go(RoutePaths.home);
     } catch (error) {
       if (mounted) {
+        final detail = error.runtimeType.toString();
         setState(() {
           _googleError = _text(
-            'Google sign-in failed. Check OAuth client ID and Android SHA-1.',
-            'Воридшавӣ бо Google ноком шуд. OAuth Client ID ва SHA-1-и Android-ро санҷед.',
-            'Не удалось войти через Google. Проверьте OAuth Client ID и SHA-1 Android.',
+            'Google sign-in failed ($detail). Check OAuth client ID and Android SHA-1.',
+            'Воридшавӣ бо Google ноком шуд ($detail). OAuth Client ID ва SHA-1-и Android-ро санҷед.',
+            'Не удалось войти через Google ($detail). Проверьте OAuth Client ID и SHA-1 Android.',
           );
         });
       }
