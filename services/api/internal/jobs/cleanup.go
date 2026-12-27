@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// CleanupJob periodically deletes expired otp_codes and old revoked/expired
-// user_sessions rows, keeping those tables from growing unbounded. It never
+// CleanupJob periodically deletes expired OTPs, old Telegram link challenges,
+// and old revoked/expired user_sessions rows, keeping auth tables bounded. It never
 // touches a row that is still valid for authentication.
 type CleanupJob struct {
 	db       *pgxpool.Pool
@@ -48,6 +48,16 @@ func (j *CleanupJob) runOnce(ctx context.Context) {
 		log.Printf("jobs: cleanup otp_codes failed: %v", err)
 	} else if n := otpTag.RowsAffected(); n > 0 {
 		log.Printf("jobs: cleanup removed %d expired otp_codes rows", n)
+	}
+
+	challengeTag, err := j.db.Exec(ctx, `
+		DELETE FROM telegram_link_challenges
+		WHERE (consumed_at IS NOT NULL AND consumed_at < now() - interval '1 day')
+		   OR expires_at < now() - interval '1 day'`)
+	if err != nil {
+		log.Printf("jobs: cleanup telegram_link_challenges failed: %v", err)
+	} else if n := challengeTag.RowsAffected(); n > 0 {
+		log.Printf("jobs: cleanup removed %d expired Telegram link challenges", n)
 	}
 
 	sessTag, err := j.db.Exec(ctx, `
