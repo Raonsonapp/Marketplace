@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/google/uuid"
@@ -68,7 +69,7 @@ func (m *OTPManager) SendOTP(ctx context.Context, phone, clientIP string) (retry
 			if err := m.limiter.ClearCooldown(ctx, cooldownKey); err != nil {
 				// The original delivery error is more useful to the caller;
 				// this cleanup failure is observable in server logs.
-				fmt.Printf("otp: clear failed-send cooldown: %v\\n", err)
+				log.Printf("otp: clear failed-send cooldown: %v", err)
 			}
 		}
 	}()
