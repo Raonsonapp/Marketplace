@@ -72,15 +72,10 @@ the verification bot exclusively and does not fall back to Gateway. The OTP
 is still generated, bcrypt-hashed, and verified by TajikShop's own
 `OTPManager` (see `docs/SECURITY.md`).
 
-**If the backend host can't reach Telegram at all:** some hosts (observed:
-Hugging Face Spaces) fail every single request to
-`gatewayapi.telegram.org`/`api.telegram.org` with a TLS handshake timeout —
-a network-level block on that host, not something fixable by raising
-timeouts. If the server log shows `net/http: TLS handshake timeout` (or
-`TLS handshake failure`) no matter how long the configured timeout is, see
-`docs/TELEGRAM_RELAY_SETUP.md` — a free Google Apps Script relay that
-routes around it in about five minutes, no code changes needed on top of
-what's already here.
+If direct Bot API access fails in the deployed Space, inspect its
+runtime logs and outbound network behavior before changing providers. The
+optional Apps Script relay remains available for legacy Gateway/email
+integrations, but it is not part of the verification-bot phone flow.
 
 ## 4. Firebase Phone Auth — alternative, client-driven
 
