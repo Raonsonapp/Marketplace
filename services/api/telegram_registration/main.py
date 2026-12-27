@@ -87,7 +87,7 @@ async def diagnostics(request: Request):
     details = {}
     try:
         async with request.app.state.db.acquire() as conn:
-            checks["database"] = await asyncio.wait_for(conn.fetchval("SELECT 1") == 1, timeout=4)
+            checks["database"] = (await asyncio.wait_for(conn.fetchval("SELECT 1"), timeout=4)) == 1
     except Exception as exc:
         details["database_error"] = type(exc).__name__
     try:
