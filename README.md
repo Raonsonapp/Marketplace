@@ -15,6 +15,7 @@ This is a production-scope build developed in phases. Start here:
   money/stock/loyalty rules.
 - [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — local dev, CI/CD, environments.
 - [`PROJECT_STATE.md`](PROJECT_STATE.md) — live phase/feature progress tracker.
+- [`docs/COMPLETION_ROADMAP.md`](docs/COMPLETION_ROADMAP.md) — audited, phased plan to complete admin, push, payments, testing, and release readiness.
 
 ## Monorepo layout
 
