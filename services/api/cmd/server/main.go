@@ -117,6 +117,9 @@ func run() error {
 	if cfg.TelegramGatewayProxyURL != "" {
 		emailSender = otp.NewEmailSender(cfg.TelegramGatewayProxyURL, cfg.TelegramGatewayProxySecret, "YouShop")
 		log.Printf("otp: email delivery enabled through the Apps Script relay")
+	} else if cfg.Env == "production" {
+		emailSender = otp.NewUnavailableSender()
+		log.Printf("otp: no email relay configured; email OTP delivery is disabled")
 	}
 	otpSender := otp.NewRoutingSender(phoneSender, emailSender)
 	otpMgr := auth.NewOTPManager(
