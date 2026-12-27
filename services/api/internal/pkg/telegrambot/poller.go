@@ -15,13 +15,12 @@ import (
 	"strings"
 	"time"
 
-	"tajikshop/api/internal/pkg/otp"
-)
+	)
 
-// LinkStore persists a confirmed phone->chat_id link, via
-// internal/repository.TelegramLinkLookupAdapter.
+// LinkStore consumes a short-lived, one-time challenge and links its phone
+// to the Telegram chat. The bot never accepts a raw phone number in /start.
 type LinkStore interface {
-	Upsert(ctx context.Context, phone string, chatID int64, username string) error
+	ConsumeLinkChallenge(ctx context.Context, token string, chatID int64, username string) error
 }
 
 // Poller long-polls Telegram's getUpdates endpoint for messages sent to the
@@ -131,19 +130,17 @@ func (p *Poller) handleUpdate(ctx context.Context, u telegramUpdate) {
 		return
 	}
 
-	phone, err := otp.DecodePhoneFromStartPayload(payload)
-	if err != nil {
-		log.Printf("telegrambot: bad start payload %q: %v", payload, err)
+	if len(payload) < 32 || len(payload) > 64 {
+		p.reply(ctx, u.Message.Chat.ID, "Ин пайванди тасдиқ нодуруст аст ё мӯҳлаташ гузаштааст. Аз барномаи YouShop пайванди нав гиред.")
+		return
+	}
+	if err := p.store.ConsumeLinkChallenge(ctx, payload, u.Message.Chat.ID, u.Message.From.Username); err != nil {
+		log.Printf("telegrambot: consume link challenge: %v", err)
+		p.reply(ctx, u.Message.Chat.ID, "Ин пайванди тасдиқ истифода шудааст ё мӯҳлаташ гузаштааст. Ба YouShop баргардед ва аз нав кӯшиш кунед.")
 		return
 	}
 
-	if err := p.store.Upsert(ctx, phone, u.Message.Chat.ID, u.Message.From.Username); err != nil {
-		log.Printf("telegrambot: link %s: %v", phone, err)
-		p.reply(ctx, u.Message.Chat.ID, "Хатогӣ рӯй дод. Лутфан аз нав кӯшиш кунед.")
-		return
-	}
-
-	p.reply(ctx, u.Message.Chat.ID, "✅ Рақами телефони шумо тасдиқ шуд. Ба барномаи YouShop баргардед ва \"Гирифтани рамз\"-ро аз нав пахш кунед.")
+	p.reply(ctx, u.Message.Chat.ID, "✅ Telegram пайваст шуд. Ба YouShop баргардед ва тугмаи «Гирифтани рамз»-ро пахш кунед.")
 }
 
 // Owner alerts (new seller application, new support message) are sent by
