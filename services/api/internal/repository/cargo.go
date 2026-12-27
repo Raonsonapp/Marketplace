@@ -48,6 +48,25 @@ func (r *CargoRepository) ListActiveTariffs(ctx context.Context, q Querier) ([]m
 	return out, rows.Err()
 }
 
+// ListAllTariffs returns every destination tariff, including inactive rows.
+// This is restricted to staff; public shoppers only receive active tariffs.
+func (r *CargoRepository) ListAllTariffs(ctx context.Context, q Querier) ([]models.CargoTariff, error) {
+	rows, err := q.Query(ctx, `SELECT `+cargoTariffColumns+` FROM cargo_tariffs ORDER BY destination`)
+	if err != nil {
+		return nil, fmt.Errorf("repository: list all cargo tariffs: %w", err)
+	}
+	defer rows.Close()
+	var out []models.CargoTariff
+	for rows.Next() {
+		t, err := scanCargoTariff(rows)
+		if err != nil {
+			return nil, fmt.Errorf("repository: scan cargo tariff: %w", err)
+		}
+		out = append(out, *t)
+	}
+	return out, rows.Err()
+}
+
 // GetTariff returns one destination's tariff whether or not it is active —
 // admin edits and cost recalculation need the inactive rows too.
 func (r *CargoRepository) GetTariff(ctx context.Context, q Querier, destination string) (*models.CargoTariff, error) {
